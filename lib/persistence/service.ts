@@ -2,6 +2,7 @@ import 'server-only';
 import packageInfo from '../../package.json';
 import { collections } from './mongo';
 import { boardFrom, emptyBoard, result, type Config, type Move } from '../tic-tac-toe/game';
+import { newChessState, applyChessMove, type ChessConfig, type ChessState } from '../chess/game';
 import { BALL_SPEEDS, newPong, replayPong, type PongConfig, type PongState } from '../pong/game';
 import { newTetris, replayPath, type TetrisState } from '../tetris/game';
 import { slide, validDirections, DIRECTIONS } from '../2048/game';
@@ -18,6 +19,14 @@ function validateConfig(game: GameKind, config: unknown): asserts config is Game
   if (!config || typeof config !== 'object') throw new StoreError('Invalid game configuration');
   const c = config as Record<string, unknown>;
   if (c.playbackDelayMs !== undefined && (!Number.isInteger(c.playbackDelayMs) || Number(c.playbackDelayMs) < 100 || Number(c.playbackDelayMs) > 5000)) throw new StoreError('Invalid playback speed');
+  if (game === 'chess') {
+    if (!['human','agents'].includes(String(c.mode)) || typeof c.model !== 'string' || !c.model || c.model.length > 200 ||
+      typeof c.opponentModel !== 'string' || !c.opponentModel || c.opponentModel.length > 200 ||
+      !['easy','medium','hard'].includes(String(c.difficulty)) ||
+      (c.humanColor !== undefined && !['w','b'].includes(String(c.humanColor))) ||
+      (c.extendedThinking !== undefined && typeof c.extendedThinking !== 'boolean')) throw new StoreError('Invalid Chess configuration');
+    return;
+  }
   if (game === 'pong') {
     if (!['human','agents'].includes(String(c.mode)) || typeof c.model !== 'string' || !c.model || c.model.length > 200 ||
       typeof c.opponentModel !== 'string' || !c.opponentModel || c.opponentModel.length > 200 ||
@@ -46,10 +55,11 @@ export function initialStats(game: GameKind, state: GameState): SessionStats {
     : { moves: 0, humanMoves: 0, agentMoves: 0, decisionTimeMs: 0, timedOutMoves: 0, models: [], outcome: (state as TicState).outcome };
 }
 export async function createSession(id: unknown, game: unknown, config: unknown, board?: unknown, source: 'live' | 'legacy' = 'live', date?: string, seed?: unknown) {
-  if (!validId(id) || (game !== 'tic-tac-toe' && game !== '2048' && game !== 'tetris' && game !== 'pong')) throw new StoreError('Invalid session');
+  if (!validId(id) || (game !== 'tic-tac-toe' && game !== '2048' && game !== 'tetris' && game !== 'pong' && game !== 'chess')) throw new StoreError('Invalid session');
   validateConfig(game, config);
   let state: GameState;
-  if (game === 'tic-tac-toe') state = { board: emptyBoard(), outcome: null };
+  if (game === 'chess') state = newChessState();
+  else if (game === 'tic-tac-toe') state = { board: emptyBoard(), outcome: null };
   else if (game === 'pong') {
     if (!Number.isInteger(seed) || Number(seed) < 0 || Number(seed) > 0xffffffff) throw new StoreError('Invalid Pong seed');
     state = newPong(Number(seed));
@@ -95,6 +105,16 @@ function applyMove(session: GameSession, action: MoveAction): { state: GameState
     if (entry) { entry.moves++; entry.decisionTimeMs += action.durationMs; }
     else models.push({ model, moves: 1, decisionTimeMs: action.durationMs });
     stats.models = models;
+  }
+  if (session.game === 'chess') {
+    const state = session.state as ChessState, config = session.config as ChessConfig;
+    const turn = state.fen.split(' ')[1] as 'w' | 'b';
+    const human = config.mode === 'human' && (config.humanColor ?? 'w') === turn;
+    if (human !== (action.actor === 'human') || typeof action.uci !== 'string') throw new StoreError('Invalid Chess move');
+    const next = applyChessMove(state, action.uci);
+    if (!next) throw new StoreError('Illegal Chess move');
+    stats.outcome = next.outcome;
+    return { state: next, stats };
   }
   if (session.game === 'pong') {
     const config = session.config as PongConfig;
@@ -178,7 +198,7 @@ export async function mutateSession(id: string, operationId: unknown, revision: 
     const base = { _id: eventId, sessionId: id, sequence: session.revision + 1, createdAt: new Date().toISOString(),
       beforeState: session.state, beforeStats: session.stats };
     if (mutation.kind === 'settings' || mutation.kind === 'playback') {
-      const agentMode = session.game === 'tic-tac-toe' || session.game === 'pong' ? session.config.mode === 'agents' : session.config.mode === 'agent';
+      const agentMode = session.game === 'tic-tac-toe' || session.game === 'pong' || session.game === 'chess' ? session.config.mode === 'agents' : session.config.mode === 'agent';
       if (!agentMode || session.status !== 'active') throw new StoreError('Live controls require an active autoplay session', 409);
     }
     if (mutation.kind === 'move') {

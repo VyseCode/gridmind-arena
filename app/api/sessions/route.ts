@@ -15,7 +15,7 @@ export async function GET(request: Request) {
   try {
     const url = new URL(request.url);
     const game = url.searchParams.get('game');
-    if (game && game !== '2048' && game !== 'tic-tac-toe' && game !== 'tetris' && game !== 'pong') throw new StoreError('Invalid game');
+    if (game && game !== '2048' && game !== 'tic-tac-toe' && game !== 'tetris' && game !== 'pong' && game !== 'chess') throw new StoreError('Invalid game');
     const page = Math.max(0, Math.min(100000, Number.parseInt(url.searchParams.get('page') || '0') || 0));
     const filter = game ? { game: game as GameKind } : {};
     const { sessions, metrics } = await collections();
@@ -27,6 +27,8 @@ export async function GET(request: Request) {
         { $group: { _id: '$game', sessions: { $sum: 1 }, completed: { $sum: { $cond: [{ $eq: ['$status','completed'] }, 1, 0] } },
           moves: { $sum: '$stats.moves' }, agentMoves: { $sum: '$stats.agentMoves' },
           bestLines: { $max: { $ifNull: ['$stats.peakLines','$stats.lines'] } }, bestScore: { $max: { $ifNull: ['$stats.peakScore','$stats.score'] } }, highestTile: { $max: { $ifNull: ['$stats.peakTile','$stats.highestTile'] } },
+          whiteWins: { $sum: { $cond: [{ $eq: ['$stats.outcome','white'] }, 1, 0] } },
+          blackWins: { $sum: { $cond: [{ $eq: ['$stats.outcome','black'] }, 1, 0] } },
           leftWins: { $sum: { $cond: [{ $eq: ['$stats.outcome','left'] }, 1, 0] } },
           rightWins: { $sum: { $cond: [{ $eq: ['$stats.outcome','right'] }, 1, 0] } },
           xWins: { $sum: { $cond: [{ $eq: ['$stats.outcome','X'] }, 1, 0] } },
@@ -40,7 +42,7 @@ export async function GET(request: Request) {
         const tile = aggregates.find(a => a._id === '2048');
         if (tile) tile.bestScore = Math.max(tile.bestScore ?? 0, legacy.bestScore);
         else aggregates.push({ _id: '2048', sessions: 0, completed: 0, moves: 0, agentMoves: 0,
-          bestScore: legacy.bestScore, highestTile: 0, leftWins: 0, rightWins: 0, xWins: 0, oWins: 0, draws: 0 });
+          bestScore: legacy.bestScore, highestTile: 0, whiteWins: 0, blackWins: 0, leftWins: 0, rightWins: 0, xWins: 0, oWins: 0, draws: 0 });
       }
     }
     return Response.json({ items, total, aggregates, page });
