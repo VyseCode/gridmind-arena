@@ -13,7 +13,7 @@ import { applyMineAction, newMines, observation, PRESETS, type MineAction, type 
 import type { ModelTrace } from '@/lib/persistence/types';
 import type { DecisionReport } from '@/lib/2048/planning';
 
-const defaults: MinesConfig = { mode: 'human', difficulty: 'beginner', model: 'gemma4:e2b', extendedThinking: false, playbackDelayMs: 500 };
+const defaults: MinesConfig = { mode: 'human', difficulty: 'beginner', model: 'gemma4:e2b', extendedThinking: false, pureLlm: false, playbackDelayMs: 500 };
 const seed = () => globalThis.crypto.getRandomValues(new Uint32Array(1))[0];
 type Entry = { action: MineAction; actor: 'human' | 'ollama' | 'engine'; reason?: string; risk?: number };
 
@@ -61,7 +61,7 @@ export default function MinesweeperPage() {
       setThinking(true);
       try {
         const response = await fetch('/api/minesweeper/move', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-          signal: controller.signal, body: JSON.stringify({ view: observation(state), model: config.model, extendedThinking: config.extendedThinking }) });
+          signal: controller.signal, body: JSON.stringify({ view: observation(state), model: config.model, extendedThinking: config.extendedThinking, pureLlm: config.pureLlm ?? false }) });
         const data = await response.json();
         if (controller.signal.aborted) return;
         if (!response.ok || !data.mineAction) throw new Error(data.error || 'Agent could not choose a square.');
@@ -101,7 +101,7 @@ export default function MinesweeperPage() {
             flagMode={flagMode} highlight={config.mode === 'agent' ? last?.action.index : undefined}/>
             {config.mode === 'human' && <div className="mine-tools"><button aria-pressed={!flagMode} className={'small-button ' + (!flagMode ? 'mine-tool-active' : '')} onClick={() => setFlagMode(false)}>Reveal</button>
               <button aria-pressed={flagMode} className={'small-button ' + (flagMode ? 'mine-tool-active' : '')} onClick={() => setFlagMode(true)}><Flag size={15}/> Flag</button></div>}
-            <p className="board-hint">{config.mode === 'human' ? 'Click to reveal · right-click to flag · click a number to chord' : 'Agent sees only revealed clues and flags'}</p>
+            <p className="board-hint">{config.mode === 'human' ? 'Click to reveal · right-click to flag · click a number to chord' : config.pureLlm ? 'Pure LLM sees the visible grid and chooses independently' : 'Agent sees only revealed clues and flags'}</p>
           </div>
           <div className="board-footer"><span className="move-count"><Activity size={16}/> <b>{state.moves}</b> actions</span>
             <div className="footer-actions">{config.mode === 'agent' && !state.outcome && <>
@@ -128,8 +128,15 @@ export default function MinesweeperPage() {
                 onClick={() => setDraft(c => ({ ...c, difficulty: d }))}>{d[0].toUpperCase()+d.slice(1)}</button>)}</div>
               <p className="field-note">{PRESETS[draft.difficulty].rows} × {PRESETS[draft.difficulty].cols} · {PRESETS[draft.difficulty].mines} mines. First reveal is safe.</p></div>
             {draft.mode === 'agent' && <>
+              <div className="setting-block"><label className="thinking-toggle">
+                <span className="thinking-toggle-icon"><Bot size={18}/></span>
+                <span className="thinking-toggle-text"><strong>Pure LLM</strong><small>{draft.pureLlm ? 'Model chooses from the visible grid' : 'Deduction-assisted play'}</small></span>
+                <input type="checkbox" role="switch" aria-label="Pure LLM" checked={!!draft.pureLlm}
+                  onChange={e => setDraft(c => ({ ...c, pureLlm: e.target.checked }))}/><span className="switch-track" aria-hidden="true"/>
+              </label>
+                <p className="field-note">{draft.pureLlm ? 'No solver suggestions or fallback. An invalid move pauses play.' : 'The solver narrows choices before Ollama selects a move.'}</p></div>
               <div className="setting-block"><ThinkingToggle enabled={!!draft.extendedThinking} onChange={v => setDraft(c => ({ ...c, extendedThinking: v }))}/>
-                <p className="field-note">Extended thinking searches larger clue groups and allows longer Ollama reasoning.</p></div>
+                <p className="field-note">{draft.pureLlm ? 'Allow longer Ollama reasoning without solver assistance.' : 'Extended thinking searches larger clue groups and allows longer Ollama reasoning.'}</p></div>
               <div className="setting-block model-block"><div className="field-heading"><Cpu size={15}/> Local model</div>
                 <label className="field-label">Ollama model<select className="pong-select" value={draft.model} disabled={!models.length}
                   onChange={e => setDraft(c => ({ ...c, model: e.target.value }))}>

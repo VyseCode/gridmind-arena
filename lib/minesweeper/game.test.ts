@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { applyMineAction, FLAG, HIDDEN, neighbors, newMines, observation } from './game.ts';
+import { applyMineAction, FLAG, HIDDEN, neighbors, newMines, observation, validVisibleAction } from './game.ts';
 import { solveMines } from './solver.ts';
 
 test('first reveal and its neighbors are safe and layouts are reproducible', () => {
@@ -52,4 +52,15 @@ test('visible constraints identify safe and mined squares', () => {
   view.cells[0] = 3;
   const mines = solveMines(view).choices;
   assert.ok(mines.every(c => c.certainty === 'mine' && c.action.type === 'flag'));
+});
+
+test('pure LLM actions are validated using only visible cells', () => {
+  const view = observation(newMines(8,'beginner'));
+  assert.equal(validVisibleAction(view,{ type:'reveal', index:0 }),true);
+  assert.equal(validVisibleAction(view,{ type:'flag', index:0 }),true);
+  assert.equal(validVisibleAction(view,{ type:'chord', index:0 }),false);
+  assert.equal(validVisibleAction(view,{ type:'reveal', index:81 }),false);
+  view.cells[0] = FLAG;
+  assert.equal(validVisibleAction(view,{ type:'reveal', index:0 }),false);
+  assert.equal(validVisibleAction(view,{ type:'flag', index:0 }),true);
 });
