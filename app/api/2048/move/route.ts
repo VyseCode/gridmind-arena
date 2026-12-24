@@ -1,20 +1,23 @@
 import { DIRECTIONS, slide, validDirections, type Direction, type TileDifficulty } from '@/lib/2048/game';
-import { assessPosition, decisionBudget, DEFAULT_MAX_SECONDS, searchLimits, type DecisionReport } from '@/lib/2048/planning';
+import { assessPosition, decisionBudget, DEFAULT_MAX_SECONDS, searchLimits, type AgentStrategy, type DecisionReport } from '@/lib/2048/planning';
+import { classicMove } from '@/lib/2048/classic-agent';
 import { searchPosition } from '@/lib/2048/search';
 import { localModels, ollamaUrl } from '@/lib/ollama';
 
 export const runtime = 'nodejs';
 export async function POST(request: Request) {
-  let body: { board?: number[]; difficulty?: TileDifficulty; model?: string; maxTimeSeconds?: number };
+  let body: { board?: number[]; difficulty?: TileDifficulty; model?: string; maxTimeSeconds?: number; strategy?: AgentStrategy };
   try { body = await request.json(); } catch { return Response.json({ error: 'Invalid JSON' }, { status: 400 }); }
   if (!body || typeof body !== 'object') return Response.json({ error: 'Invalid body' }, { status: 400 });
-  const { board, difficulty, model, maxTimeSeconds = DEFAULT_MAX_SECONDS } = body;
+  const { board, difficulty, model, maxTimeSeconds = DEFAULT_MAX_SECONDS, strategy = 'adaptive' } = body;
   if (!Array.isArray(board) || board.length !== 16 || !board.every(v => Number.isSafeInteger(v) && (v === 0 || (v >= 2 && v <= 2**30 && Number.isInteger(Math.log2(v))))) ||
       !['easy','medium','hard'].includes(difficulty ?? '') || typeof model !== 'string' || !model ||
-      !Number.isInteger(maxTimeSeconds) || maxTimeSeconds < 10 || maxTimeSeconds > 180) {
+      !Number.isInteger(maxTimeSeconds) || maxTimeSeconds < 10 || maxTimeSeconds > 180 || !['adaptive','classic'].includes(strategy)) {
     return Response.json({ error: 'Invalid board or settings' }, { status: 400 });
   }
   if (!validDirections(board).length) return Response.json({ error: 'No legal moves' }, { status: 400 });
+
+  if (strategy === 'classic') return classicMove(board, difficulty!, model, request.signal);
 
   const started = performance.now();
   const position = assessPosition(board);
