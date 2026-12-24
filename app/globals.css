@@ -453,3 +453,12 @@ h1 { font-size: clamp(35px, 4vw, 51px); line-height: 1.13; letter-spacing: -2.8p
 @media (prefers-reduced-motion: reduce) {
   .tet-cell.tet-line-clear { animation: none !important; filter: brightness(1.6); }
 }
+.agent-settings-notice { display: flex; align-items: flex-start; gap: 8px; border: 1px solid #66543a; border-radius: 9px; background: #30271e; color: #f0c990; padding: 10px; font-size: 12px; line-height: 1.5; margin-bottom: 14px; }
+.agent-settings-notice svg { flex: none; }
+.live-settings-apply { border: 1px solid #43573b; background: #202e24; border-radius: 10px; padding: 11px; margin: 0 0 12px; }
+.live-settings-apply > div { display: flex; align-items: center; gap: 6px; color: var(--accent); font-weight: 650; font-size: 12px; }
+.live-settings-apply p { color: var(--muted); font-size: 11px; line-height: 1.5; margin: 5px 0 8px; }
+.live-settings-apply button:disabled { opacity: .5; }
+.playback-field { margin: 10px 0 15px; }
+.playback-field select { display: block; width: 100%; margin-top: 5px; padding: 9px; border: 1px solid var(--border); border-radius: 8px; background: #192230; color: var(--text); }
+.agent-settings-notice { position: fixed; bottom: 20px; right: 20px; z-index: 30; max-width: min(360px, calc(100vw - 40px)); margin: 0; box-shadow: 0 8px 25px #0006; }

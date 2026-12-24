@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Activity, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Bot, Check, ChevronDown, Cpu, Hash, Keyboard, MessageSquareText, Pause, Play, RotateCcw, Settings2, Shield, Sparkles, StepForward, Undo2, UserRound, Trophy, Timer, BrainCircuit } from 'lucide-react';
 import { usePersistentSession } from '@/lib/persistence/use-session';
+import { AgentSettingsGate, LiveSettingsApply } from '@/components/agent-settings-gate';
+import { useLiveAgentControls } from '@/lib/persistence/use-live-agent';
 import { ThinkingToggle } from '@/components/thinking-toggle';
 import { SaveStatus } from '@/components/save-status';
 import type { ModelTrace, TileState } from '@/lib/persistence/types';
@@ -10,10 +12,10 @@ import { LabHeader, Logo } from '@/components/lab-header';
 import { assessPosition, CLASSIC_BUDGET_MS, decisionBudget, DEFAULT_MAX_SECONDS, searchLimits, type AgentStrategy, type DecisionReport } from '@/lib/2048/planning';
 import { DIRECTIONS, newBoard, slide, validDirections, type Direction, type TileBoard, type TileDifficulty } from '@/lib/2048/game';
 
-type Settings = { mode: 'manual' | 'agent'; difficulty: TileDifficulty; model: string; maxTimeSeconds: number; strategy: AgentStrategy; extendedThinking: boolean };
+type Settings = { mode: 'manual' | 'agent'; difficulty: TileDifficulty; model: string; maxTimeSeconds: number; strategy: AgentStrategy; extendedThinking: boolean; playbackDelayMs?: number };
 type Entry = { direction: Direction; gain: number; actor: 'human' | 'ollama' | 'engine'; reason?: string; reasonSource?: 'model' | 'rules'; decision?: DecisionReport };
 type Game = { board: TileBoard; score: number; entries: Entry[] };
-const defaultSettings: Settings = { mode: 'manual', difficulty: 'hard', model: 'gemma4:e2b', maxTimeSeconds: DEFAULT_MAX_SECONDS, strategy: 'adaptive', extendedThinking: false };
+const defaultSettings: Settings = { mode: 'manual', difficulty: 'hard', model: 'gemma4:e2b', maxTimeSeconds: DEFAULT_MAX_SECONDS, strategy: 'adaptive', extendedThinking: false, playbackDelayMs: 700 };
 const initialBoard = [0,0,0,0,0,2,0,0,0,0,2,0,0,0,0,0];
 const arrows = { up: ArrowUp, right: ArrowRight, down: ArrowDown, left: ArrowLeft };
 const keyDirections: Record<string, Direction> = { ArrowUp: 'up', ArrowRight: 'right', ArrowDown: 'down', ArrowLeft: 'left', w: 'up', d: 'right', s: 'down', a: 'left' };
@@ -32,7 +34,7 @@ export default function Game2048() {
   const [step, setStep] = useState(false);
   const [thinking, setThinking] = useState(false);
   const [elapsedMs, setElapsedMs] = useState(0);
-  const [delay, setDelay] = useState(700);
+  const delay = settings.playbackDelayMs ?? 700;
   const [error, setError] = useState('');
   const touchStart = useRef<{ x: number; y: number } | null>(null);
   const legal = validDirections(game.board);
@@ -40,6 +42,8 @@ export default function Game2048() {
   const latest = game.entries.findLast(e => e.actor !== 'human');
   const maxTile = Math.max(...game.board);
   const dirty = JSON.stringify(settings) !== JSON.stringify(draft);
+  const liveControls = useLiveAgentControls({ agentMode: settings.mode === 'agent', ongoing: !over,
+    context: { game: '2048', config: settings, board: game.board }, save, busy, saveError, setRunning });
   const position = useMemo(() => settings.mode === 'agent' && settings.strategy === 'adaptive' ? assessPosition(game.board) : null, [settings.mode, settings.strategy, game.board]);
   const budgetMs = position && settings.extendedThinking ? decisionBudget(position.pressure, settings.maxTimeSeconds) : settings.mode === 'agent' ? CLASSIC_BUDGET_MS : 0;
   const depthLimit = position && settings.extendedThinking ? searchLimits(position.pressure, settings.difficulty, budgetMs).depth : settings.difficulty === 'hard' ? 2 : 1;
@@ -103,7 +107,7 @@ export default function Game2048() {
         if (!DIRECTIONS.includes(data.direction) || !moved.changed) throw new Error('Agent returned an invalid move.');
         const saved = await save({ game: '2048', config: settings, board: game.board }, {
           kind: 'move', action: { direction: data.direction, actor: data.actor, reason: data.reason,
-            reasonSource: data.reasonSource, decision: data.decision, trace: data.trace, model: settings.model },
+            reasonSource: data.reasonSource, decision: data.decision, trace: data.trace, model: settings.model, stepped: step },
         }, (result, retried) => {
           const state = result.event.afterState as TileState;
           setPast(prev => [...prev, game].slice(-100));
@@ -111,7 +115,7 @@ export default function Game2048() {
             direction: data.direction, gain: result.event.gain ?? 0, actor: data.actor, reason: data.reason,
             reasonSource: data.reasonSource, decision: data.decision,
           }].slice(-500) });
-          if (retried) setRunning(true);
+          if (retried && !step) setRunning(true);
         });
         if (!saved) setRunning(false);
         setStep(false); setError('');
@@ -143,6 +147,7 @@ export default function Game2048() {
 
   function start(next: Settings = draft) {
     if (!reset()) return;
+    liveControls.resetControls();
     setSettings({ ...next }); setDraft({ ...next }); setGame(makeGame()); setPast([]);
     setRunning(next.mode === 'agent'); setStep(false); setError(''); setReady(true);
   }
@@ -187,9 +192,9 @@ export default function Game2048() {
           </div>
           <div className="board-footer"><span className="move-count"><Activity size={16}/> <b>{game.entries.length}</b> moves</span>
             <div className="footer-actions">
-              {settings.mode === 'agent' && !over && <><button className="small-button" disabled={!!saveError || busy} onClick={() => { setRunning(v => !v); setStep(false); }}>{running ? <Pause size={15}/> : <Play size={15}/>} {running ? 'Pause' : 'Resume'}</button>
-                {!running && <button className="small-button" disabled={thinking || step} onClick={() => setStep(true)}><StepForward size={15}/> Step</button>}</>}
-              <button className="small-button" disabled={!past.length || busy || !!saveError} onClick={undo}><Undo2 size={15}/> Undo</button>
+              {settings.mode === 'agent' && !over && <><button className="small-button" disabled={!!saveError || busy} onClick={() => { setStep(false); liveControls.toggle(); }}>{liveControls.paused ? <Play size={15}/> : <Pause size={15}/>} {liveControls.paused ? 'Resume' : running ? 'Pause' : 'Pause to edit'}</button>
+                {liveControls.paused && <button className="small-button" disabled={thinking || step || busy || !!saveError} onClick={() => setStep(true)}><StepForward size={15}/> Step</button>}</>}
+              <button className="small-button" disabled={!past.length || busy || !!saveError || (settings.mode === 'agent' && !liveControls.paused)} onClick={undo}><Undo2 size={15}/> Undo</button>
               <button className="small-button" disabled={busy} onClick={() => start(settings)}><RotateCcw size={15}/> Restart</button>
             </div>
           </div>
@@ -203,6 +208,7 @@ export default function Game2048() {
         </section>
         <aside className="side-column"><section className="settings-card panel">
           <div className="section-title settings-title"><span className="section-icon"><Settings2 size={19}/></span><div><h2>Game setup</h2><p>Configure your next board</p></div></div>
+          <AgentSettingsGate locked={liveControls.locked} notice={liveControls.notice} onBlocked={liveControls.showNotice}>
           <div className="setting-block"><div className="field-heading">Play mode</div><div className="mode-options">
             {(['manual','agent'] as const).map(mode => <button key={mode} aria-pressed={draft.mode === mode} className={'mode-option ' + (draft.mode === mode ? 'selected' : '')} onClick={() => setDraft(v => ({ ...v, mode }))}>
               <span className="mode-icon">{mode === 'manual' ? <UserRound size={21}/> : <Bot size={21}/>}</span><strong>{mode === 'manual' ? 'Solo play' : 'AI autoplay'}</strong><small>{mode === 'manual' ? 'You control' : 'Agent controls'}</small>
@@ -241,8 +247,16 @@ export default function Game2048() {
               <div className="model-status"><span className={'tiny-dot ' + (!models.length ? 'muted' : '')}/>{models.length ? `${models.length} local models available` : 'No local model available · fallback enabled'}</div>
             </div>
           </>}
+          {draft.mode === 'agent' && <label className="field-label playback-field">Autoplay speed
+            <select value={draft.playbackDelayMs ?? 700} onChange={e => setDraft(v => ({ ...v, playbackDelayMs: Number(e.target.value) }))}>
+              <option value={250}>Fast</option><option value={700}>Normal</option><option value={1800}>Slow</option>
+            </select></label>}
+          </AgentSettingsGate>
+          <LiveSettingsApply paused={liveControls.paused} canApply={settings.mode === 'agent' && !over && liveControls.paused}
+            dirty={dirty} sameMode={draft.mode === settings.mode} busy={busy || !!saveError}
+            onApply={() => liveControls.apply(draft, () => { setStep(false); setSettings({ ...draft }); })}/>
           <button className="start-button" disabled={busy} onClick={() => start()}><Play size={17} fill="currentColor"/> Start new board <ArrowRight size={17} className="start-arrow"/></button>
-          <p className="start-note">{dirty ? 'Start a new board to apply changes.' : 'Your current settings are selected.'}</p>
+          <p className="start-note">{dirty ? liveControls.paused ? 'Apply to this board or start a new one.' : 'Start a new board to apply changes.' : 'Your current settings are selected.'}</p>
         </section>
         {settings.mode === 'agent' && <div className={'decision-panel pressure-' + (!settings.extendedThinking ? 'classic' : position?.pressure ?? 'classic')}>
           <div className="decision-panel-head"><BrainCircuit size={18}/><strong>Decision monitor</strong><span className="pressure-badge">{!settings.extendedThinking ? 'fast' : position?.pressure ?? 'classic'}</span></div>
@@ -251,9 +265,6 @@ export default function Game2048() {
           <div className="budget-track"><span style={{ width: thinking ? `${Math.min(100, elapsedMs / budgetMs * 100)}%` : '0%' }}/></div>
           <small>{thinking ? `${(elapsedMs / 1000).toFixed(1)}s elapsed` : !settings.extendedThinking ? 'Fast play · fixed 120s timeout.' : settings.strategy === 'classic' ? 'Classic uses a fixed 120s limit.' : 'Budget adjusts with the board position.'}</small>
         </div>}
-        {settings.mode === 'agent' && <div className="local-note"><span className="local-note-icon"><Activity size={17}/></span><div><strong>Autoplay speed</strong>
-          <label className="speed-label"><select value={delay} onChange={e => setDelay(Number(e.target.value))}><option value={250}>Fast</option><option value={700}>Normal</option><option value={1800}>Slow</option></select></label>
-        </div></div>}
         </aside>
       </div>
       <section className="activity-card panel"><div className="section-title"><span className="section-icon"><MessageSquareText size={18}/></span><div><h2>Move log</h2><p>Directions, points and agent explanations</p></div></div>

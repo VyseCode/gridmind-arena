@@ -7,6 +7,8 @@ import {
   Shield, Sparkles, Swords, Undo2, UserRound, X, Zap, MessageSquareText
 } from 'lucide-react';
 import { usePersistentSession } from '@/lib/persistence/use-session';
+import { AgentSettingsGate, LiveSettingsApply } from '@/components/agent-settings-gate';
+import { useLiveAgentControls } from '@/lib/persistence/use-live-agent';
 import { ThinkingToggle } from '@/components/thinking-toggle';
 import { SaveStatus } from '@/components/save-status';
 import { LabHeader, Logo } from '@/components/lab-header';
@@ -53,6 +55,8 @@ export default function Arena() {
   const lastHumanMove = moves.findLastIndex(move => move.actor === 'human');
   const agentTurn = !outcome && !humanTurn && !archived;
   const latestAgentMove = moves.findLast(move => move.actor !== 'human');
+  const liveControls = useLiveAgentControls({ agentMode: config.mode === 'agents', ongoing: !outcome,
+    context: { game: 'tic-tac-toe', config }, save, busy, saveError, setRunning });
 
   async function refreshModels() {
     setConnection('checking');
@@ -119,13 +123,13 @@ export default function Arena() {
       } catch (err) {
         if (!cancelled) { setError(err instanceof Error ? err.message : 'Agent request failed.'); setRunning(false); }
       } finally { if (!cancelled) setThinking(false); }
-    }, config.mode === 'agents' ? 650 : 250);
+    }, config.mode === 'agents' ? config.playbackDelayMs ?? 650 : 250);
     return () => { cancelled = true; clearTimeout(timer); controller.abort(); setThinking(false); };
   }, [agentTurn, running, moves, turn, config, save]);
 
   function startMatch(next: Config = draft) {
     if (!reset()) return;
-    setConfig({ ...next }); setDraft({ ...next }); setMoves([]);
+    liveControls.resetControls(); setConfig({ ...next }); setDraft({ ...next }); setMoves([]);
     setRunning(true); setError(''); setRound(n => n + 1);
   }
   function place(index: number) {
@@ -186,7 +190,7 @@ export default function Arena() {
             <div className="board-footer">
               <span className="move-count"><Activity size={16}/> <b>{moves.length}</b> / 9 moves</span>
               <div className="footer-actions">
-                {config.mode === 'agents' && !outcome && !archived && <button className="small-button" onClick={() => setRunning(v => !v)}>{running ? <Pause size={15}/> : <Play size={15}/>} {running ? 'Pause' : 'Resume'}</button>}
+                {config.mode === 'agents' && !outcome && !archived && <button className="small-button" disabled={busy || !!saveError} onClick={liveControls.toggle}>{liveControls.paused ? <Play size={15}/> : <Pause size={15}/>} {liveControls.paused ? 'Resume' : running ? 'Pause' : 'Pause to edit'}</button>}
                 {config.mode === 'human' && !archived && <button className="small-button" onClick={undo} disabled={lastHumanMove < 0 || !!outcome || busy || !!saveError}><Undo2 size={15}/> Undo</button>}
                 <button className="small-button" disabled={busy} onClick={() => startMatch(config)}><RotateCcw size={15}/> Restart</button>
               </div>
@@ -205,6 +209,7 @@ export default function Arena() {
           <aside className="side-column">
             <section className="settings-card panel">
               <div className="section-title settings-title"><span className="section-icon"><Settings2 size={19}/></span><div><h2>Match setup</h2><p>Configure your next game</p></div></div>
+              <AgentSettingsGate locked={liveControls.locked} notice={liveControls.notice} onBlocked={liveControls.showNotice}>
               <div className="setting-block"><div className="field-heading">Game mode</div>
                 <div className="mode-options">
                   <button aria-pressed={draft.mode === 'human'} className={'mode-option ' + (draft.mode === 'human' ? 'selected' : '')} onClick={() => updateDraft('mode','human')}>
@@ -242,8 +247,16 @@ export default function Arena() {
                 {draft.mode === 'agents' && <ModelSelect label="Agent O" value={draft.opponentModel} models={models} onChange={v => updateDraft('opponentModel',v)} disabled={!models.length}/>}
                 <div className="model-status"><span className={connection === 'online' && models.length ? 'tiny-dot' : 'tiny-dot muted'}/>{connection === 'online' ? models.length ? `${models.length} local models available` : 'No local models found' : connection === 'checking' ? 'Checking Ollama…' : 'Ollama offline · engine fallback available'}</div>
               </div>
+              {draft.mode === 'agents' && <label className="field-label playback-field">Autoplay speed
+                <select value={draft.playbackDelayMs ?? 650} onChange={e => updateDraft('playbackDelayMs', Number(e.target.value))}>
+                  <option value={250}>Fast</option><option value={650}>Normal</option><option value={1500}>Slow</option>
+                </select></label>}
+              </AgentSettingsGate>
+              <LiveSettingsApply paused={liveControls.paused} canApply={config.mode === 'agents' && !outcome && liveControls.paused}
+                dirty={dirty} sameMode={draft.mode === config.mode} busy={busy || !!saveError}
+                onApply={() => liveControls.apply(draft, () => setConfig({ ...draft }))}/>
               <button className="start-button" disabled={busy} onClick={() => startMatch()}><Play size={17} fill="currentColor"/> Start new match <ArrowRight size={17} className="start-arrow"/></button>
-              <p className="start-note">{dirty ? 'Settings changed. Start a new match to apply.' : 'Settings apply when you start a new match.'}</p>
+              <p className="start-note">{dirty ? liveControls.paused ? 'Apply to this game or start a new match.' : 'Settings changed. Start a new match to apply.' : 'Settings apply when you start a new match.'}</p>
             </section>
             <div className="local-note"><span className="local-note-icon"><Zap size={17}/></span><div><strong>Local by design</strong><p>Moves run through your Ollama instance. No cloud model required.</p></div></div>
           </aside>

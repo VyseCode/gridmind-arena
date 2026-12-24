@@ -1,18 +1,20 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Activity, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Bot, Box, Check, ChevronDown, Cpu, Grid3X3, Keyboard, MessageSquareText, Pause, Play, RotateCcw, RotateCw, RotateCcw as RotateLeft, Settings2, StepForward, Trophy, UserRound } from 'lucide-react';
+import { Activity, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Bot, Box, Check, ChevronDown, Cpu, Grid3X3, Keyboard, MessageSquareText, Pause, Play, RotateCcw, RotateCw, RotateCcw as RotateLeft, Settings2, Trophy, UserRound } from 'lucide-react';
 import { LabHeader, Logo } from '@/components/lab-header';
 import { SaveStatus } from '@/components/save-status';
+import { AgentSettingsGate, LiveSettingsApply } from '@/components/agent-settings-gate';
+import { useLiveAgentControls } from '@/lib/persistence/use-live-agent';
 import { ThinkingToggle } from '@/components/thinking-toggle';
 import { usePersistentSession } from '@/lib/persistence/use-session';
 import type { ModelTrace } from '@/lib/persistence/types';
 import type { DecisionReport } from '@/lib/2048/planning';
 import { act, cells, lineClearPreview, newTetris, pieceAt, PIECES, visibleBoard, type LineClearPreview, type Piece, type TetrisAction, type TetrisState } from '@/lib/tetris/game';
 
-type Settings = { mode: 'manual' | 'agent'; model: string; extendedThinking: boolean };
+type Settings = { mode: 'manual' | 'agent'; model: string; extendedThinking: boolean; playbackDelayMs?: number };
 type Commentary = { reason?: string; actor: 'ollama' | 'engine'; decision?: DecisionReport };
-const defaults: Settings = { mode: 'manual', model: 'gemma4:e2b', extendedThinking: false };
+const defaults: Settings = { mode: 'manual', model: 'gemma4:e2b', extendedThinking: false, playbackDelayMs: 500 };
 const keyMap: Record<string, TetrisAction> = { ArrowLeft: 'left', ArrowRight: 'right', ArrowDown: 'soft-drop', ArrowUp: 'rotate-cw',
   x: 'rotate-cw', z: 'rotate-ccw', c: 'hold', Shift: 'hold', ' ': 'hard-drop' };
 const controls = [
@@ -39,7 +41,13 @@ export default function TetrisPage() {
   const [models, setModels] = useState<string[]>([]), [error, setError] = useState('');
   const [comment, setComment] = useState<Commentary | null>(null);
   const [log, setLog] = useState<{ piece: number; lines: number; reason?: string }[]>([]);
-  const [delay, setDelay] = useState(500);
+  const delay = settings.playbackDelayMs ?? 500;
+  const liveControls = useLiveAgentControls({ agentMode: settings.mode === 'agent', ongoing: !game.outcome,
+    context: { game: 'tetris', config: settings, seed: game.seed }, save, busy, saveError, setRunning });
+  function togglePlayback() {
+    if (settings.mode === 'agent') liveControls.toggle();
+    else setRunning(v => !v);
+  }
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -131,6 +139,7 @@ export default function TetrisPage() {
 
   function start(next: Settings = draft) {
     if (!reset()) return;
+    liveControls.resetControls();
     const initial = newTetris(seed()); live.current = initial; base.current = initial; path.current = []; locking.current = false;
     clearing.current = false; setClearPreview(null);
     setGame(initial); setSettings({ ...next }); setDraft({ ...next }); setRunning(true); setError(''); setComment(null); setLog([]);
@@ -145,7 +154,7 @@ export default function TetrisPage() {
         <section className="board-card panel">
           <div className="card-heading"><div className="section-title"><span className="section-icon"><Grid3X3 size={19}/></span><div><h2>Playfield</h2><p>10 × 20 · 7-bag sequence</p></div></div>
             <div className="tetris-heading-actions"><span className="turn-pill"><span/>{clearPreview ? 'Clearing lines' : game.outcome ? 'Game over' : !running ? 'Paused' : thinking ? settings.extendedThinking ? 'Agent thinking' : 'Agent playing' : settings.mode === 'agent' ? 'Autoplay' : 'Playing'}</span>
-              {!game.outcome && <button className="small-button" disabled={busy || !!saveError} onClick={() => setRunning(v => !v)} aria-label={running ? 'Pause game' : 'Resume game'}>{running ? <Pause size={15}/> : <Play size={15}/>}</button>}
+              {!game.outcome && <button className="small-button" disabled={busy || !!saveError} onClick={togglePlayback} aria-label={settings.mode === 'agent' ? liveControls.paused ? 'Resume game' : 'Pause game' : running ? 'Pause game' : 'Resume game'}>{settings.mode === 'agent' ? liveControls.paused ? <Play size={15}/> : <Pause size={15}/> : running ? <Pause size={15}/> : <Play size={15}/>}</button>}
             </div></div>
           <div className="tile-stats tetris-stats"><div><small>Score</small><strong><Trophy size={15}/>{game.score.toLocaleString()}</strong></div>
             <div><small>Lines</small><strong>{game.lines}</strong></div><div><small>Level</small><strong>{game.level}</strong></div></div>
@@ -165,8 +174,7 @@ export default function TetrisPage() {
           </div>
           <div className="board-footer"><span className="move-count"><Activity size={16}/> <b>{game.pieces}</b> {game.pieces === 1 ? 'piece' : 'pieces'}</span>
             <div className="footer-actions">
-              {!game.outcome && <button className="small-button" disabled={busy} onClick={() => setRunning(v => !v)}>{running ? <Pause size={15}/> : <Play size={15}/>} {running ? 'Pause' : 'Resume'}</button>}
-              {settings.mode === 'agent' && !running && !game.outcome && <button className="small-button" disabled={busy || !!saveError} onClick={() => setRunning(true)}><StepForward size={15}/> Resume play</button>}
+              {!game.outcome && <button className="small-button" disabled={busy || !!saveError} onClick={togglePlayback}>{(settings.mode === 'agent' ? liveControls.paused : !running) ? <Play size={15}/> : <Pause size={15}/>} {(settings.mode === 'agent' ? liveControls.paused : !running) ? 'Resume' : running ? 'Pause' : 'Pause to edit'}</button>}
               <button className="small-button" disabled={busy} onClick={() => start(settings)}><RotateCcw size={15}/> Restart</button>
             </div></div>
           {comment && <div className="agent-commentary commentary-O"><span className="commentary-icon"><MessageSquareText size={18}/></span>
@@ -177,6 +185,7 @@ export default function TetrisPage() {
         </section>
         <aside className="side-column"><section className="settings-card panel">
           <div className="section-title settings-title"><span className="section-icon"><Settings2 size={19}/></span><div><h2>Game setup</h2><p>Configure your next run</p></div></div>
+          <AgentSettingsGate locked={liveControls.locked} notice={liveControls.notice} onBlocked={liveControls.showNotice}>
           <div className="setting-block"><div className="field-heading">Play mode</div><div className="mode-options">
             {(['manual','agent'] as const).map(mode => <button key={mode} aria-pressed={draft.mode === mode} className={'mode-option ' + (draft.mode === mode ? 'selected' : '')} onClick={() => setDraft(v => ({ ...v, mode }))}>
               <span className="mode-icon">{mode === 'manual' ? <UserRound size={21}/> : <Bot size={21}/>}</span><strong>{mode === 'manual' ? 'Solo play' : 'AI autoplay'}</strong>
@@ -190,11 +199,17 @@ export default function TetrisPage() {
                 {Array.from(new Set([draft.model,...models])).map(m => <option key={m}>{m}</option>)}</select><ChevronDown size={16}/></span></label>
               <p className="field-note">A placement search checks legal moves before the model chooses.</p></div>
           </>}
+          {draft.mode === 'agent' && <label className="field-label playback-field">Autoplay speed
+            <select value={draft.playbackDelayMs ?? 500} onChange={e => setDraft(v => ({ ...v, playbackDelayMs: Number(e.target.value) }))}>
+              <option value={150}>Fast</option><option value={500}>Normal</option><option value={1500}>Slow</option>
+            </select></label>}
+          </AgentSettingsGate>
+          <LiveSettingsApply paused={liveControls.paused} canApply={settings.mode === 'agent' && !game.outcome && liveControls.paused}
+            dirty={dirty} sameMode={draft.mode === settings.mode} busy={busy || !!saveError}
+            onApply={() => liveControls.apply(draft, () => setSettings({ ...draft }))}/>
           <button className="start-button" disabled={busy} onClick={() => start()}><Play size={17} fill="currentColor"/> Start new run <ArrowRight size={17} className="start-arrow"/></button>
-          <p className="start-note">{dirty ? 'Start a new run to apply changes.' : 'Settings apply to the next run.'}</p>
+          <p className="start-note">{dirty ? liveControls.paused ? 'Apply to this run or start a new one.' : 'Start a new run to apply changes.' : 'Settings apply to the next run.'}</p>
         </section>
-        {settings.mode === 'agent' && <div className="local-note"><span className="local-note-icon"><Activity size={17}/></span><div><strong>Autoplay speed</strong>
-          <label className="speed-label"><select value={delay} onChange={e => setDelay(Number(e.target.value))}><option value={150}>Fast</option><option value={500}>Normal</option><option value={1500}>Slow</option></select></label></div></div>}
         <div className="local-note"><span className="local-note-icon"><Box size={17}/></span><div><strong>Controls</strong><p>Move with ← →, rotate with ↑ or X/Z, drop with Space, and hold with C.</p></div></div>
         </aside>
       </div>
