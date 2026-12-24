@@ -37,3 +37,12 @@ test('hard agents can complete a match without an LLM', () => {
   assert.ok(state.outcome);
   assert.equal(Math.max(state.leftScore,state.rightScore),config.targetScore);
 });
+
+test('direct paddle actions do not depend on ball prediction', async () => {
+  const { directTarget, ACTION_TICKS } = await import('./game.ts');
+  const state = newPong(9);
+  assert.equal(directTarget(state,'left','up'),0);
+  assert.equal(directTarget(state,'right','down'),FIELD_H);
+  assert.equal(directTarget(state,'left','hold'),state.left);
+  assert.equal(ACTION_TICKS,12);
+});
