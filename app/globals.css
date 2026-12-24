@@ -335,3 +335,10 @@ h1 { font-size: clamp(35px, 4vw, 51px); line-height: 1.13; letter-spacing: -2.8p
 .pressure-critical .budget-track span { background: #ffadae; }
 .decision-panel small { display: block; }
 .decision-meta { color: #a5b4c7; }
+.strategy-options { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.strategy-option { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; padding: 9px 10px; border: 1px solid #354052; border-radius: 9px; background: #19222f; color: var(--muted); }
+.strategy-option strong { font-size: 13px; color: var(--text); }
+.strategy-option small { font-size: 11px; }
+.strategy-option.chosen { border-color: #66864f; background: #263627; color: var(--accent); }
+.pressure-classic { background: #202337; border-color: #45435e; }
+.pressure-classic .pressure-badge { color: var(--purple); background: #37314f; }

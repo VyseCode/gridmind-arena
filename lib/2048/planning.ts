@@ -2,7 +2,7 @@ import { slide, validDirections, type TileBoard, type TileDifficulty } from './g
 
 export type Pressure = 'calm' | 'elevated' | 'critical';
 export type DecisionReport = {
-  pressure: Pressure;
+  pressure: Pressure | 'classic';
   budgetMs: number;
   elapsedMs: number;
   depth: number;
@@ -10,7 +10,9 @@ export type DecisionReport = {
   timedOut: boolean;
   modelThinking: boolean;
 };
+export type AgentStrategy = 'adaptive' | 'classic';
 export const DEFAULT_MAX_SECONDS = 60;
+export const CLASSIC_BUDGET_MS = 120000;
 export function assessPosition(board: TileBoard): { pressure: Pressure; description: string } {
   const empty = board.filter(v => !v).length;
   const legal = validDirections(board);
