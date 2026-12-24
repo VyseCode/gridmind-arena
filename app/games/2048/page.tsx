@@ -1,14 +1,15 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
-import { Activity, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Bot, Check, ChevronDown, Cpu, Hash, Keyboard, MessageSquareText, Pause, Play, RotateCcw, Settings2, Shield, Sparkles, StepForward, Undo2, UserRound, Trophy } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Activity, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Bot, Check, ChevronDown, Cpu, Hash, Keyboard, MessageSquareText, Pause, Play, RotateCcw, Settings2, Shield, Sparkles, StepForward, Undo2, UserRound, Trophy, Timer, BrainCircuit } from 'lucide-react';
 import { LabHeader, Logo } from '@/components/lab-header';
+import { assessPosition, decisionBudget, DEFAULT_MAX_SECONDS, searchLimits, type DecisionReport } from '@/lib/2048/planning';
 import { addTile, DIRECTIONS, newBoard, slide, validDirections, type Direction, type TileBoard, type TileDifficulty } from '@/lib/2048/game';
 
-type Settings = { mode: 'manual' | 'agent'; difficulty: TileDifficulty; model: string };
-type Entry = { direction: Direction; gain: number; actor: 'human' | 'ollama' | 'engine'; reason?: string; reasonSource?: 'model' | 'rules' };
+type Settings = { mode: 'manual' | 'agent'; difficulty: TileDifficulty; model: string; maxTimeSeconds: number };
+type Entry = { direction: Direction; gain: number; actor: 'human' | 'ollama' | 'engine'; reason?: string; reasonSource?: 'model' | 'rules'; decision?: DecisionReport };
 type Game = { board: TileBoard; score: number; entries: Entry[] };
-const defaultSettings: Settings = { mode: 'manual', difficulty: 'hard', model: 'gemma4:e2b' };
+const defaultSettings: Settings = { mode: 'manual', difficulty: 'hard', model: 'gemma4:e2b', maxTimeSeconds: DEFAULT_MAX_SECONDS };
 const initialBoard = [0,0,0,0,0,2,0,0,0,0,2,0,0,0,0,0];
 const arrows = { up: ArrowUp, right: ArrowRight, down: ArrowDown, left: ArrowLeft };
 const keyDirections: Record<string, Direction> = { ArrowUp: 'up', ArrowRight: 'right', ArrowDown: 'down', ArrowLeft: 'left', w: 'up', d: 'right', s: 'down', a: 'left' };
@@ -25,6 +26,7 @@ export default function Game2048() {
   const [running, setRunning] = useState(false);
   const [step, setStep] = useState(false);
   const [thinking, setThinking] = useState(false);
+  const [elapsedMs, setElapsedMs] = useState(0);
   const [delay, setDelay] = useState(700);
   const [error, setError] = useState('');
   const touchStart = useRef<{ x: number; y: number } | null>(null);
@@ -33,6 +35,16 @@ export default function Game2048() {
   const latest = game.entries.findLast(e => e.actor !== 'human');
   const maxTile = Math.max(...game.board);
   const dirty = JSON.stringify(settings) !== JSON.stringify(draft);
+  const position = useMemo(() => settings.mode === 'agent' ? assessPosition(game.board) : null, [settings.mode, game.board]);
+  const budgetMs = position ? decisionBudget(position.pressure, settings.maxTimeSeconds) : 0;
+  const depthLimit = position ? searchLimits(position.pressure, settings.difficulty, budgetMs).depth : 0;
+
+  useEffect(() => {
+    if (!thinking) return;
+    const start = performance.now();
+    const timer = setInterval(() => setElapsedMs(Math.round(performance.now() - start)), 250);
+    return () => clearInterval(timer);
+  }, [thinking]);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -64,19 +76,19 @@ export default function Game2048() {
     const controller = new AbortController();
     let cancelled = false;
     const timer = setTimeout(async () => {
-      setThinking(true);
+      setElapsedMs(0); setThinking(true);
       try {
         const response = await fetch('/api/2048/move', {
           method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: controller.signal,
-          body: JSON.stringify({ board: game.board, difficulty: settings.difficulty, model: settings.model }),
+          body: JSON.stringify({ board: game.board, difficulty: settings.difficulty, model: settings.model, maxTimeSeconds: settings.maxTimeSeconds }),
         });
         if (!response.ok) throw new Error('Could not get an agent move.');
-        const data = await response.json() as { direction: Direction; actor: 'ollama' | 'engine'; reason?: string; reasonSource?: 'model' | 'rules' };
+        const data = await response.json() as { direction: Direction; actor: 'ollama' | 'engine'; reason?: string; reasonSource?: 'model' | 'rules'; decision?: DecisionReport };
         if (cancelled) return;
         const moved = slide(game.board, data.direction);
         if (!DIRECTIONS.includes(data.direction) || !moved.changed) throw new Error('Agent returned an invalid move.');
         setPast(prev => [...prev, game].slice(-100));
-        setGame({ board: addTile(moved.board), score: game.score + moved.gain, entries: [...game.entries, { direction: data.direction, gain: moved.gain, actor: data.actor, reason: data.reason, reasonSource: data.reasonSource }].slice(-500) });
+        setGame({ board: addTile(moved.board), score: game.score + moved.gain, entries: [...game.entries, { direction: data.direction, gain: moved.gain, actor: data.actor, reason: data.reason, reasonSource: data.reasonSource, decision: data.decision }].slice(-500) });
         setStep(false); setError('');
       } catch (err) {
         if (!cancelled) { setError(err instanceof Error ? err.message : 'Agent request failed.'); setRunning(false); setStep(false); }
@@ -156,7 +168,9 @@ export default function Game2048() {
           </div>
           {latest && <div className="agent-commentary commentary-O"><span className="commentary-icon"><MessageSquareText size={18}/></span>
             <div><div className="commentary-heading"><strong>Move explanation</strong><span>{latest.direction}</span></div><p>{latest.reason}</p>
-              <small>{latest.actor === 'engine' ? 'Engine fallback' : settings.model} · {latest.reasonSource === 'model' ? 'Agent explanation' : 'Rules-based explanation'}</small></div></div>}
+              <small>{latest.actor === 'engine' ? 'Engine fallback' : settings.model} · {latest.reasonSource === 'model' ? 'Agent explanation' : 'Rules-based explanation'}</small>
+              {latest.decision && <small className="decision-meta">{latest.decision.pressure} · {(latest.decision.elapsedMs / 1000).toFixed(1)}s / {(latest.decision.budgetMs / 1000).toFixed(1)}s budget · depth {latest.decision.depth}{latest.decision.timedOut ? ' · Time limit reached' : ''}{latest.decision.modelThinking ? ' · Model thinking enabled' : ''}</small>}
+            </div></div>}
           {error && <div className="inline-error">{error}</div>}
         </section>
         <aside className="side-column"><section className="settings-card panel">
@@ -171,6 +185,13 @@ export default function Game2048() {
               {(['easy','medium','hard'] as const).map(d => <button key={d} aria-pressed={draft.difficulty === d} className={draft.difficulty === d ? 'chosen' : ''} onClick={() => setDraft(v => ({ ...v, difficulty: d }))}>
                 {d === 'easy' ? <Sparkles size={14}/> : d === 'medium' ? <Activity size={14}/> : <Shield size={14}/>} {d[0].toUpperCase()+d.slice(1)}</button>)}
             </div><p className="field-note">{draft.difficulty === 'hard' ? 'Looks ahead across possible tile spawns.' : draft.difficulty === 'medium' ? 'Favors strong immediate positions.' : 'Allows any legal direction.'}</p></div>
+            <div className="setting-block model-block">
+              <div className="field-heading"><Timer size={15}/> Maximum move time <strong className="time-value">{draft.maxTimeSeconds}s</strong></div>
+              <input className="time-range" type="range" min="10" max="180" step="5" value={draft.maxTimeSeconds}
+                aria-label="Maximum move time in seconds" onChange={e => setDraft(v => ({ ...v, maxTimeSeconds: Number(e.target.value) }))}/>
+              <div className="range-labels"><span>10s</span><span>180s</span></div>
+              <p className="field-note">Calm boards use a shorter budget. Critical boards can use the full limit.</p>
+            </div>
             <div className="setting-block model-block"><div className="field-heading">Local model</div>
               <label className="field-label">Ollama model<span className="select-wrap"><Cpu size={17}/><select value={draft.model} disabled={!models.length} onChange={e => setDraft(v => ({ ...v, model: e.target.value }))}>
                 {Array.from(new Set([draft.model,...models])).map(m => <option key={m}>{m}</option>)}</select><ChevronDown size={16}/></span></label>
@@ -180,6 +201,13 @@ export default function Game2048() {
           <button className="start-button" onClick={() => start()}><Play size={17} fill="currentColor"/> Start new board <ArrowRight size={17} className="start-arrow"/></button>
           <p className="start-note">{dirty ? 'Start a new board to apply changes.' : 'Your current settings are selected.'}</p>
         </section>
+        {position && <div className={'decision-panel pressure-' + position.pressure}>
+          <div className="decision-panel-head"><BrainCircuit size={18}/><strong>Decision monitor</strong><span className="pressure-badge">{position.pressure}</span></div>
+          <p>{position.description}</p>
+          <div className="decision-stats"><span>Time budget <b>{(budgetMs / 1000).toFixed(1)}s</b></span><span>Search depth <b>up to {depthLimit}</b></span></div>
+          <div className="budget-track"><span style={{ width: thinking ? `${Math.min(100, elapsedMs / budgetMs * 100)}%` : '0%' }}/></div>
+          <small>{thinking ? `${(elapsedMs / 1000).toFixed(1)}s elapsed` : 'Budget adjusts with the board position.'}</small>
+        </div>}
         {settings.mode === 'agent' && <div className="local-note"><span className="local-note-icon"><Activity size={17}/></span><div><strong>Autoplay speed</strong>
           <label className="speed-label"><select value={delay} onChange={e => setDelay(Number(e.target.value))}><option value={250}>Fast</option><option value={700}>Normal</option><option value={1800}>Slow</option></select></label>
         </div></div>}
@@ -190,7 +218,8 @@ export default function Game2048() {
           <div className="log-list">{game.entries.slice(-30).map((entry,i) => <div className="log-item" key={i}>
             <span className="log-mark mark-O">{(() => { const Icon = arrows[entry.direction]; return <Icon size={17}/>; })()}</span>
             <span><strong>{entry.direction} · +{entry.gain} points</strong><small>{entry.actor === 'human' ? 'You' : entry.actor === 'engine' ? 'Engine fallback' : 'Ollama'}{entry.reasonSource === 'rules' ? ' · Rules-based explanation' : ''}</small>
-              {entry.reason && <p className="log-reason">{entry.reason}</p>}</span></div>)}</div>}
+              {entry.reason && <p className="log-reason">{entry.reason}</p>}
+              {entry.decision && <small>{entry.decision.pressure} · {(entry.decision.elapsedMs / 1000).toFixed(1)}s · depth {entry.decision.depth}{entry.decision.timedOut ? ' · Timeout' : ''}</small>}</span></div>)}</div>}
       </section>
       <footer className="site-footer"><span><Logo/> Gridmind Arena</span><span><Cpu size={14}/> Local AI workspace</span></footer>
     </main>

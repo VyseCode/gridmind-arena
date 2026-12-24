@@ -1,6 +1,6 @@
 # Gridmind Arena
 
-Gridmind Arena v0.2.0 is a local-first Next.js game lab for human and Ollama-powered play.
+Gridmind Arena v0.3.0 is a local-first Next.js game lab for human and Ollama-powered play.
 
 ## Run locally
 
@@ -20,6 +20,10 @@ Open [Tic-tac-toe](/games/tic-tac-toe) from the game library. Play against an ag
 ### 2048
 
 Open [2048](/games/2048) to slide and merge tiles. Use arrow keys, WASD, on-screen controls or swipes. Choose AI autoplay to let an Ollama model play. Pause, step, adjust speed, undo or restart. The agent can choose among legal moves using Easy, Medium or Hard guidance. Hard uses a heuristic lookahead over possible tile spawns. Continue playing after reaching 2048 until no moves remain.
+
+The 2048 agent has an adjustable maximum move time from 10 to 180 seconds. The decision monitor classifies the board as calm, elevated or critical using empty cells, legal directions and the risk of a terminal tile spawn. Calm and elevated boards receive 25% and 55% of the configured time, while critical boards can use the full budget.
+
+The server runs a time-bounded, iterative lookahead over possible tile spawns. Hard mode searches up to 2, 4 or 10 moves according to pressure, retaining only completed search depths. Critical positions also enable Ollama thinking when the selected model advertises support. Search and model generation share the time budget. On timeout or model failure, the best completed search result is used and labeled as an engine fallback. The move log records elapsed time, pressure and completed depth. This is heuristic search, so it cannot guarantee a globally optimal 2048 solution.
 
 Both games show short agent explanations and label rules-based explanations or engine fallbacks when Ollama is unavailable or returns an invalid move. The 2048 best score and completed Tic-tac-toe matches are stored in the browser.
 

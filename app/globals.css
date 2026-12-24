@@ -316,3 +316,22 @@ h1 { font-size: clamp(35px, 4vw, 51px); line-height: 1.13; letter-spacing: -2.8p
   .nav a, .nav button { font-size: 12px; gap: 5px; }
   .tile-board { gap: 5px; padding: 6px; }
 }
+.time-value { margin-left: auto; color: var(--accent); font-size: 13px; }
+.time-range { width: 100%; accent-color: var(--accent); cursor: pointer; }
+.range-labels { display: flex; justify-content: space-between; font-size: 10px; color: var(--dim); }
+.decision-panel { border: 1px solid #34453e; background: #18241f; border-radius: 14px; padding: 15px 16px; }
+.decision-panel-head { display: flex; align-items: center; gap: 8px; color: #c9efa9; }
+.decision-panel-head strong { color: var(--text); font-size: 14px; }
+.pressure-badge { margin-left: auto; padding: 4px 8px; border-radius: 20px; background: #30412b; color: #bce895; font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .5px; }
+.pressure-elevated { background: #28231d; border-color: #574637; }
+.pressure-elevated .pressure-badge { background: #493820; color: #efc17e; }
+.pressure-critical { background: #2b2021; border-color: #654147; }
+.pressure-critical .pressure-badge { background: #522d32; color: #ffadae; }
+.decision-panel p, .decision-panel small { color: var(--muted); font-size: 12px; line-height: 1.5; margin-top: 6px; }
+.decision-stats { display: flex; justify-content: space-between; gap: 8px; margin-top: 12px; font-size: 11px; color: var(--muted); }
+.decision-stats b { display: block; color: var(--text); font-size: 15px; margin-top: 2px; }
+.budget-track { height: 4px; border-radius: 5px; background: #ffffff15; margin-top: 10px; overflow: hidden; }
+.budget-track span { display: block; height: 100%; background: var(--accent); transition: width .25s linear; }
+.pressure-critical .budget-track span { background: #ffadae; }
+.decision-panel small { display: block; }
+.decision-meta { color: #a5b4c7; }
