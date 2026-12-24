@@ -1,6 +1,6 @@
 {
   "name": "gridmind-arena",
-  "version": "0.4.1",
+  "version": "0.5.0",
   "description": "",
   "main": "index.js",
   "scripts": {
@@ -8,7 +8,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint .",
-    "test": "node --experimental-strip-types --test lib/tic-tac-toe/game.test.ts lib/2048/game.test.ts lib/2048/planning.test.ts",
+    "test": "node --experimental-strip-types --test lib/tic-tac-toe/game.test.ts lib/2048/game.test.ts lib/2048/planning.test.ts lib/tetris/game.test.ts",
     "test:db": "node scripts/test-mongo.mjs"
   },
   "keywords": [],

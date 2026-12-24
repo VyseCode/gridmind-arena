@@ -7,7 +7,7 @@ export async function POST(request: Request) {
   try {
     const body = await request.json();
     if (!body || typeof body !== 'object') throw new StoreError('Invalid session');
-    const session = await createSession(body.id, body.game, body.config, body.board);
+    const session = await createSession(body.id, body.game, body.config, body.board, 'live', undefined, body.seed);
     return Response.json({ session });
   } catch (error) { return storeError(error); }
 }
@@ -15,7 +15,7 @@ export async function GET(request: Request) {
   try {
     const url = new URL(request.url);
     const game = url.searchParams.get('game');
-    if (game && game !== '2048' && game !== 'tic-tac-toe') throw new StoreError('Invalid game');
+    if (game && game !== '2048' && game !== 'tic-tac-toe' && game !== 'tetris') throw new StoreError('Invalid game');
     const page = Math.max(0, Math.min(100000, Number.parseInt(url.searchParams.get('page') || '0') || 0));
     const filter = game ? { game: game as GameKind } : {};
     const { sessions, metrics } = await collections();
@@ -26,7 +26,7 @@ export async function GET(request: Request) {
         { $match: filter },
         { $group: { _id: '$game', sessions: { $sum: 1 }, completed: { $sum: { $cond: [{ $eq: ['$status','completed'] }, 1, 0] } },
           moves: { $sum: '$stats.moves' }, agentMoves: { $sum: '$stats.agentMoves' },
-          bestScore: { $max: { $ifNull: ['$stats.peakScore','$stats.score'] } }, highestTile: { $max: { $ifNull: ['$stats.peakTile','$stats.highestTile'] } },
+          bestLines: { $max: { $ifNull: ['$stats.peakLines','$stats.lines'] } }, bestScore: { $max: { $ifNull: ['$stats.peakScore','$stats.score'] } }, highestTile: { $max: { $ifNull: ['$stats.peakTile','$stats.highestTile'] } },
           xWins: { $sum: { $cond: [{ $eq: ['$stats.outcome','X'] }, 1, 0] } },
           oWins: { $sum: { $cond: [{ $eq: ['$stats.outcome','O'] }, 1, 0] } },
           draws: { $sum: { $cond: [{ $eq: ['$stats.outcome','draw'] }, 1, 0] } } } },
