@@ -4,7 +4,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { EventResult, GameConfig, GameKind, MoveAction } from './types';
 
 type Context = { game: GameKind; config: GameConfig; board?: number[]; seed?: number };
-type Operation = { kind: 'move'; action: MoveAction } | { kind: 'undo'; count: number };
+type Operation = { kind: 'move'; action: MoveAction } | { kind: 'undo'; count: number }
+  | { kind: 'settings'; config: GameConfig } | { kind: 'playback'; paused: boolean };
 type Pending = { context: Context; operation: Operation; operationId: string; apply: (result: EventResult, retried: boolean) => void };
 type SessionRef = { id: string; revision: number; created: boolean };
 function id() { return globalThis.crypto?.randomUUID?.() ?? 'id_' + Date.now() + '_' + Math.random().toString(36).slice(2); }

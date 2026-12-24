@@ -3,7 +3,7 @@ export type Board = (Mark | null)[];
 export type Difficulty = 'easy' | 'medium' | 'hard';
 export type Mode = 'human' | 'agents';
 export type Move = { index: number; mark: Mark; actor: 'human' | 'ollama' | 'engine'; reason?: string; reasonSource?: 'model' | 'rules'; model?: string; durationMs?: number; trace?: import('../persistence/types').ModelTrace };
-export type Config = { mode: Mode; difficulty: Difficulty; model: string; opponentModel: string; humanMark?: Mark; extendedThinking?: boolean };
+export type Config = { mode: Mode; difficulty: Difficulty; model: string; opponentModel: string; humanMark?: Mark; extendedThinking?: boolean; playbackDelayMs?: number };
 export type Match = { id: string; date: string; config: Config; moves: Move[]; result: Mark | 'draw' };
 
 export const LINES = [[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];

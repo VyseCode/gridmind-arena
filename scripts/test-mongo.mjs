@@ -34,6 +34,26 @@ try {
   const undo = await post('/api/sessions/' + ids[0] + '/events', { kind: 'undo', operationId: 'undo_' + ids[0], revision: 5, count: 2 });
   assert.equal(undo.session.status, 'active');
   assert.equal(undo.session.stats.moves, 3);
+  const blocked = await fetch(base + '/api/sessions/' + ids[0] + '/events', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ kind: 'settings', operationId: 'blocked_' + ids[0], revision: 6,
+      config: { mode: 'agents', difficulty: 'medium', model: 'test-model', opponentModel: 'test-model' } }),
+  });
+  assert.equal(blocked.status, 409);
+  const paused = await post('/api/sessions/' + ids[0] + '/events', {
+    kind: 'playback', operationId: 'pause_' + ids[0], revision: 6, paused: true,
+  });
+  assert.equal(paused.session.playback, 'paused');
+  const changed = await post('/api/sessions/' + ids[0] + '/events', {
+    kind: 'settings', operationId: 'settings_' + ids[0], revision: 7,
+    config: { mode: 'agents', difficulty: 'medium', model: 'test-model', opponentModel: 'test-model', extendedThinking: true },
+  });
+  assert.equal(changed.session.config.extendedThinking, true);
+  assert.equal(changed.session.stats.moves, 3);
+  const resumed = await post('/api/sessions/' + ids[0] + '/events', {
+    kind: 'playback', operationId: 'resume_' + ids[0], revision: 8, paused: false,
+  });
+  assert.equal(resumed.session.playback, 'running');
   await post('/api/sessions', { id: ids[1], game: '2048', board: [2,2,...Array(14).fill(0)], config: {
     mode: 'manual', difficulty: 'hard', model: 'test-model', strategy: 'adaptive', maxTimeSeconds: 60,
   } });

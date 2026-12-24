@@ -95,10 +95,13 @@ export default function SessionReview({ id }: { id: string }) {
           {!events.length && <p className="review-note">No events recorded.</p>}
           {events.map(e => <article key={e.sequence} className={'review-event ' + (selected === e.sequence ? 'event-selected' : '')}>
             <button className="event-select" onClick={() => setSelected(e.sequence)}>
-              <span><strong>#{e.sequence} · {e.kind === 'undo' ? 'Undo' : e.action?.direction ?? (e.action?.path ? 'Piece placement' : `${e.action?.mark} · square ${(e.action?.index ?? 0)+1}`)}</strong>
-                <small>{e.kind === 'undo' ? `${e.count} move(s) undone` : e.action?.actor === 'human' ? 'Human' : e.action?.actor === 'engine' ? 'Engine fallback' : e.action?.model || 'Ollama'}{e.undone ? ' · Undone' : ''}</small></span>
+              <span><strong>#{e.sequence} · {e.kind === 'undo' ? 'Undo' : e.kind === 'settings' ? 'Agent settings changed' : e.kind === 'playback' ? e.paused ? 'Autoplay paused' : 'Autoplay resumed' : e.action?.direction ?? (e.action?.path ? 'Piece placement' : `${e.action?.mark} · square ${(e.action?.index ?? 0)+1}`)}</strong>
+                <small>{e.kind === 'undo' ? `${e.count} move(s) undone` : e.kind === 'settings' ? 'Live configuration update' : e.kind === 'playback' ? 'Playback control' : e.action?.actor === 'human' ? 'Human' : e.action?.actor === 'engine' ? 'Engine fallback' : e.action?.model || 'Ollama'}{e.undone ? ' · Undone' : ''}</small></span>
               {e.kind === 'undo' && <RotateCcw size={15}/>}
             </button>
+            {e.kind === 'settings' && <details className="trace-view"><summary>View settings change</summary>
+              <h4>Previous settings</h4><pre>{JSON.stringify(e.beforeConfig, null, 2)}</pre>
+              <h4>Applied settings</h4><pre>{JSON.stringify(e.afterConfig, null, 2)}</pre></details>}
             {e.action?.path && <small>{e.action.path.join(' → ')}</small>}
             {e.action?.reason && <p>{e.action.reason}</p>}
             {e.action?.decision && <small>{e.action.decision.pressure} · {(e.action.decision.elapsedMs/1000).toFixed(1)}s · depth {e.action.decision.depth}</small>}

@@ -16,6 +16,7 @@ function validTileBoard(board: unknown): board is number[] {
 function validateConfig(game: GameKind, config: unknown): asserts config is GameConfig {
   if (!config || typeof config !== 'object') throw new StoreError('Invalid game configuration');
   const c = config as Record<string, unknown>;
+  if (c.playbackDelayMs !== undefined && (!Number.isInteger(c.playbackDelayMs) || Number(c.playbackDelayMs) < 100 || Number(c.playbackDelayMs) > 5000)) throw new StoreError('Invalid playback speed');
   if (game === 'tetris') {
     if (!['manual','agent'].includes(String(c.mode)) || typeof c.model !== 'string' || !c.model || c.model.length > 200 || (c.extendedThinking !== undefined && typeof c.extendedThinking !== 'boolean')) throw new StoreError('Invalid Tetris configuration');
     return;
@@ -45,7 +46,7 @@ export async function createSession(id: unknown, game: unknown, config: unknown,
     state = { board, score: 0, highestTile: Math.max(...board), outcome: null };
   }
   const now = date && !Number.isNaN(Date.parse(date)) ? new Date(date).toISOString() : new Date().toISOString();
-  const session: GameSession = { _id: id, game, config, initialState: state, state, status: 'active', createdAt: now, updatedAt: now,
+  const session: GameSession = { _id: id, game, config, initialState: state, state, status: 'active', playback: 'running', createdAt: now, updatedAt: now,
     schemaVersion: 1, appVersion: packageInfo.version, revision: 0, activeSequences: [], stats: initialStats(game, state), source };
   const { sessions } = await collections();
   await sessions.updateOne({ _id: id }, { $setOnInsert: session }, { upsert: true });
@@ -113,7 +114,8 @@ function applyMove(session: GameSession, action: MoveAction): { state: GameState
   Object.assign(stats, { score, peakScore: Math.max(stats.peakScore ?? 0, score), peakTile: Math.max(stats.peakTile ?? 0, highestTile), highestTile, outcome });
   return { state: { board: moved.board, score, highestTile, outcome }, stats, gain: moved.gain };
 }
-type Mutation = { kind: 'move'; action: unknown } | { kind: 'undo'; count: number };
+type Mutation = { kind: 'move'; action: unknown } | { kind: 'undo'; count: number }
+  | { kind: 'settings'; config: unknown } | { kind: 'playback'; paused: boolean };
 export async function mutateSession(id: string, operationId: unknown, revision: unknown, mutation: Mutation) {
   if (!validId(id) || !validId(operationId) || !Number.isInteger(revision) || Number(revision) < 0) throw new StoreError('Invalid operation');
   const { sessions, events } = await collections();
@@ -129,11 +131,25 @@ export async function mutateSession(id: string, operationId: unknown, revision: 
   else {
     const base = { _id: eventId, sessionId: id, sequence: session.revision + 1, createdAt: new Date().toISOString(),
       beforeState: session.state, beforeStats: session.stats };
+    if (mutation.kind === 'settings' || mutation.kind === 'playback') {
+      const agentMode = session.game === 'tic-tac-toe' ? session.config.mode === 'agents' : session.config.mode === 'agent';
+      if (!agentMode || session.status !== 'active') throw new StoreError('Live controls require an active autoplay session', 409);
+    }
     if (mutation.kind === 'move') {
       if (session.status !== 'active') throw new StoreError('Game is complete', 409);
       const action = validateAction(mutation.action);
+      if (session.playback === 'paused' && !(session.game === '2048' && action.stepped === true)) throw new StoreError('Resume autoplay before moving', 409);
       const applied = applyMove(session, action);
       event = { ...base, kind: 'move', action, afterState: applied.state, afterStats: applied.stats, gain: applied.gain };
+    } else if (mutation.kind === 'settings') {
+      if (session.playback !== 'paused') throw new StoreError('Pause autoplay before changing settings', 409);
+      validateConfig(session.game, mutation.config);
+      if (mutation.config.mode !== session.config.mode) throw new StoreError('Start a new game to change play mode', 409);
+      event = { ...base, kind: 'settings', beforeConfig: session.config, afterConfig: mutation.config,
+        afterState: session.state, afterStats: session.stats };
+    } else if (mutation.kind === 'playback') {
+      if (typeof mutation.paused !== 'boolean') throw new StoreError('Invalid playback state');
+      event = { ...base, kind: 'playback', paused: mutation.paused, afterState: session.state, afterStats: session.stats };
     } else {
       if (!Number.isInteger(mutation.count) || mutation.count < 1 || mutation.count > session.activeSequences.length) throw new StoreError('Invalid undo count');
       const firstSequence = session.activeSequences[session.activeSequences.length - mutation.count];
@@ -147,7 +163,8 @@ export async function mutateSession(id: string, operationId: unknown, revision: 
       throw error;
     }
   }
-  const activeSequences = event.kind === 'move' ? [...session.activeSequences, event.sequence] : session.activeSequences.slice(0, -event.count!);
+  const activeSequences = event.kind === 'move' ? [...session.activeSequences, event.sequence]
+    : event.kind === 'undo' ? session.activeSequences.slice(0, -event.count!) : session.activeSequences;
   // Keep the session's high score even when an undo lowers the current score.
   if (session.game === '2048') {
     event.afterStats.peakScore = Math.max(session.stats.peakScore ?? 0, event.afterStats.peakScore ?? 0);
@@ -158,6 +175,8 @@ export async function mutateSession(id: string, operationId: unknown, revision: 
   const updated = await sessions.findOneAndUpdate({ _id: id, revision: session.revision, status: { $ne: 'abandoned' } }, {
     $set: { state: event.afterState, stats: event.afterStats, activeSequences, revision: event.sequence,
       status: completed ? 'completed' : 'active', updatedAt: event.createdAt,
+      ...(event.kind === 'settings' ? { config: event.afterConfig! } : {}),
+      ...(event.kind === 'playback' ? { playback: event.paused ? 'paused' : 'running' } : {}),
       ...(completed ? { endedAt: event.createdAt } : {}) },
     ...(!completed ? { $unset: { endedAt: '' } } : {}),
   }, { returnDocument: 'after' });

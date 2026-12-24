@@ -7,15 +7,15 @@ export type GameKind = 'tic-tac-toe' | '2048' | 'tetris';
 export type TicState = { board: Board; outcome: Mark | 'draw' | null };
 export type TileState = { board: number[]; score: number; highestTile: number; outcome: 'game-over' | null };
 export type GameState = TicState | TileState | TetrisState;
-export type TileConfig = { mode: 'manual' | 'agent'; difficulty: 'easy' | 'medium' | 'hard'; model: string; maxTimeSeconds: number; strategy: 'adaptive' | 'classic'; extendedThinking?: boolean };
-export type TetrisConfig = { mode: 'manual' | 'agent'; model: string; extendedThinking?: boolean };
+export type TileConfig = { mode: 'manual' | 'agent'; difficulty: 'easy' | 'medium' | 'hard'; model: string; maxTimeSeconds: number; strategy: 'adaptive' | 'classic'; extendedThinking?: boolean; playbackDelayMs?: number };
+export type TetrisConfig = { mode: 'manual' | 'agent'; model: string; extendedThinking?: boolean; playbackDelayMs?: number };
 export type GameConfig = Config | TileConfig | TetrisConfig;
 // Preserve the complete payload returned by Ollama, including its thinking field when present.
 export type ModelTrace = { request: Record<string, unknown>; response: Record<string, unknown> };
 export type MoveAction = {
   actor: 'human' | 'ollama' | 'engine';
   index?: number; mark?: Mark; direction?: Direction; path?: TetrisAction[]; reason?: string; reasonSource?: 'model' | 'rules';
-  model?: string; trace?: ModelTrace; decision?: DecisionReport; durationMs?: number;
+  model?: string; trace?: ModelTrace; decision?: DecisionReport; durationMs?: number; stepped?: boolean;
 };
 export type ModelStats = { model: string; moves: number; decisionTimeMs: number };
 export type SessionStats = {
@@ -24,12 +24,12 @@ export type SessionStats = {
 };
 export type GameSession = {
   _id: string; game: GameKind; config: GameConfig; initialState: GameState; state: GameState;
-  status: 'active' | 'completed' | 'abandoned'; createdAt: string; updatedAt: string; endedAt?: string;
+  status: 'active' | 'completed' | 'abandoned'; playback?: 'running' | 'paused'; createdAt: string; updatedAt: string; endedAt?: string;
   schemaVersion: number; appVersion: string; revision: number; activeSequences: number[]; stats: SessionStats; source: 'live' | 'legacy';
 };
 export type GameEvent = {
-  _id: string; sessionId: string; sequence: number; kind: 'move' | 'undo'; createdAt: string;
-  action?: MoveAction; count?: number; beforeState: GameState; afterState: GameState;
+  _id: string; sessionId: string; sequence: number; kind: 'move' | 'undo' | 'settings' | 'playback'; createdAt: string;
+  action?: MoveAction; count?: number; beforeConfig?: GameConfig; afterConfig?: GameConfig; paused?: boolean; beforeState: GameState; afterState: GameState;
   beforeStats: SessionStats; afterStats: SessionStats; gain?: number; undone?: boolean;
 };
 export type EventResult = { session: GameSession; event: GameEvent };

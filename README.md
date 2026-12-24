@@ -1,6 +1,6 @@
 # Gridmind Arena
 
-Gridmind Arena v0.5.1 is a local-first Next.js game lab for human and Ollama-powered play.
+Gridmind Arena v0.5.2 is a local-first Next.js game lab for human and Ollama-powered play.
 
 ## Run locally
 
@@ -38,6 +38,10 @@ The server runs a time-bounded, iterative lookahead over possible tile spawns. H
 Both games show short agent explanations and label rules-based explanations or engine fallbacks when Ollama is unavailable or returns an invalid move. Sessions and moves for all games are stored in MongoDB. The shared **History** screen shows session statistics, board replays, undo events, model breakdowns and expandable model traces. Browser-only Tic-tac-toe matches are imported when that game is opened. Existing browser records remain as a backup.
 
 Ollama traces include the request, returned response, available thinking text and response metadata. Extended thinking is off by default for all games. Enable it in match setup and start a new match to allow longer Ollama reasoning on supported models. Tic-tac-toe applies the setting to both agents. With it off, models return short move explanations and 2048 uses shallow search with a fixed timeout. With it on, adaptive 2048 uses the deeper, risk-based search and time budget. Classic keeps its shallow search. Interrupted streams retain the text received before the interruption. Models may omit thinking or stop at their token/time limits, so unavailable text cannot be recovered. Engine fallbacks are labeled. A move is displayed only after its database write succeeds; a failed save can be retried.
+
+### Live agent controls
+
+During AI vs AI or AI autoplay, pause before editing agent settings. Attempts to edit while playback is running show a pause-first message. While paused, change thinking, model, difficulty, strategy, time budget or playback speed as available, then select **Apply to current game** and resume. The board is preserved. Changing between human and agent play modes requires a new game. Pause, resume and settings changes are recorded in the session history.
 
 ## Project layout
 
