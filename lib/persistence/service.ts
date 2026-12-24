@@ -15,7 +15,7 @@ function validTileBoard(board: unknown): board is number[] {
 function validateConfig(game: GameKind, config: unknown): asserts config is GameConfig {
   if (!config || typeof config !== 'object') throw new StoreError('Invalid game configuration');
   const c = config as Record<string, unknown>;
-  if (!['easy','medium','hard'].includes(String(c.difficulty)) || typeof c.model !== 'string' || !c.model || c.model.length > 200) throw new StoreError('Invalid game configuration');
+  if ((c.extendedThinking !== undefined && typeof c.extendedThinking !== 'boolean') || !['easy','medium','hard'].includes(String(c.difficulty)) || typeof c.model !== 'string' || !c.model || c.model.length > 200) throw new StoreError('Invalid game configuration');
   if (game === 'tic-tac-toe') {
     if (!['human','agents'].includes(String(c.mode)) || typeof c.opponentModel !== 'string' || c.opponentModel.length > 200 ||
       (c.humanMark !== undefined && !['X','O'].includes(String(c.humanMark)))) throw new StoreError('Invalid Tic-tac-toe configuration');

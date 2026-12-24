@@ -6,7 +6,7 @@ export type GameKind = 'tic-tac-toe' | '2048';
 export type TicState = { board: Board; outcome: Mark | 'draw' | null };
 export type TileState = { board: number[]; score: number; highestTile: number; outcome: 'game-over' | null };
 export type GameState = TicState | TileState;
-export type TileConfig = { mode: 'manual' | 'agent'; difficulty: 'easy' | 'medium' | 'hard'; model: string; maxTimeSeconds: number; strategy: 'adaptive' | 'classic' };
+export type TileConfig = { mode: 'manual' | 'agent'; difficulty: 'easy' | 'medium' | 'hard'; model: string; maxTimeSeconds: number; strategy: 'adaptive' | 'classic'; extendedThinking?: boolean };
 export type GameConfig = Config | TileConfig;
 // Preserve the complete payload returned by Ollama, including its thinking field when present.
 export type ModelTrace = { request: Record<string, unknown>; response: Record<string, unknown> };

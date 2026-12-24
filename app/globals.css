@@ -391,3 +391,14 @@ h1 { font-size: clamp(35px, 4vw, 51px); line-height: 1.13; letter-spacing: -2.8p
 .model-breakdown p { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; margin-top: 4px; }
 .history-insights { display: flex; flex-wrap: wrap; gap: 8px; color: var(--muted); font-size: 12px; }
 .history-insights span { border: 1px solid var(--border); border-radius: 20px; padding: 6px 10px; background: #192230; }
+.thinking-toggle { display: flex; align-items: center; gap: 9px; padding: 10px; border: 1px solid #354052; border-radius: 10px; background: #19222f; cursor: pointer; position: relative; }
+.thinking-toggle-icon { color: var(--purple); display: flex; flex: none; }
+.thinking-toggle-text { display: flex; flex-direction: column; gap: 3px; flex: 1; }
+.thinking-toggle-text strong { font-size: 13px; font-weight: 650; }
+.thinking-toggle-text small { font-size: 11px; color: var(--muted); }
+.thinking-toggle input { position: absolute; right: 10px; width: 35px; height: 21px; opacity: 0; cursor: pointer; }
+.switch-track { width: 34px; height: 19px; border-radius: 20px; background: #455164; flex: none; padding: 3px; pointer-events: none; transition: background .15s; }
+.switch-track::after { content: ''; display: block; width: 13px; height: 13px; border-radius: 50%; background: #e1e8f1; transition: transform .15s; }
+.thinking-toggle input:checked + .switch-track { background: #81b750; }
+.thinking-toggle input:checked + .switch-track::after { transform: translateX(15px); background: #172314; }
+.thinking-toggle input:focus-visible + .switch-track { outline: 2px solid var(--accent); outline-offset: 3px; }

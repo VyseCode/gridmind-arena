@@ -6,7 +6,7 @@ import { CLASSIC_BUDGET_MS, type DecisionReport } from './planning';
 
 
 // The v0.2.0 policy uses the original one-step heuristic or hard-mode spawn lookahead.
-export async function classicMove(board: TileBoard, difficulty: TileDifficulty, model: string, requestSignal: AbortSignal) {
+export async function classicMove(board: TileBoard, difficulty: TileDifficulty, model: string, requestSignal: AbortSignal, extendedThinking = false) {
   const started = performance.now();
   const deadline = AbortSignal.timeout(CLASSIC_BUDGET_MS);
   const signal = AbortSignal.any([requestSignal, deadline]);
@@ -17,13 +17,13 @@ export async function classicMove(board: TileBoard, difficulty: TileDifficulty, 
   let trace: ModelTrace | undefined;
   const report = (): DecisionReport => ({
     pressure: 'classic', budgetMs: CLASSIC_BUDGET_MS, elapsedMs: Math.round(performance.now() - started),
-    depth: difficulty === 'hard' ? 2 : 1, nodes: 0, timedOut: deadline.aborted, modelThinking,
+    depth: difficulty === 'hard' ? 2 : 1, nodes: 0, timedOut: deadline.aborted, modelThinking, extendedThinking,
   });
   try {
     const models = await localModels(signal);
     const selected = models.find(m => m.name === model);
     if (!selected) throw new Error('Model is not available locally');
-    modelThinking = !!selected.capabilities?.includes('thinking');
+    modelThinking = extendedThinking && !!selected.capabilities?.includes('thinking');
     let payload = {
         model, stream: false, think: modelThinking,
         format: { type: 'object', properties: {

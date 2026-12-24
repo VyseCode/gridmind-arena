@@ -3,16 +3,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Activity, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Bot, Check, ChevronDown, Cpu, Hash, Keyboard, MessageSquareText, Pause, Play, RotateCcw, Settings2, Shield, Sparkles, StepForward, Undo2, UserRound, Trophy, Timer, BrainCircuit } from 'lucide-react';
 import { usePersistentSession } from '@/lib/persistence/use-session';
+import { ThinkingToggle } from '@/components/thinking-toggle';
 import { SaveStatus } from '@/components/save-status';
 import type { ModelTrace, TileState } from '@/lib/persistence/types';
 import { LabHeader, Logo } from '@/components/lab-header';
 import { assessPosition, CLASSIC_BUDGET_MS, decisionBudget, DEFAULT_MAX_SECONDS, searchLimits, type AgentStrategy, type DecisionReport } from '@/lib/2048/planning';
 import { DIRECTIONS, newBoard, slide, validDirections, type Direction, type TileBoard, type TileDifficulty } from '@/lib/2048/game';
 
-type Settings = { mode: 'manual' | 'agent'; difficulty: TileDifficulty; model: string; maxTimeSeconds: number; strategy: AgentStrategy };
+type Settings = { mode: 'manual' | 'agent'; difficulty: TileDifficulty; model: string; maxTimeSeconds: number; strategy: AgentStrategy; extendedThinking: boolean };
 type Entry = { direction: Direction; gain: number; actor: 'human' | 'ollama' | 'engine'; reason?: string; reasonSource?: 'model' | 'rules'; decision?: DecisionReport };
 type Game = { board: TileBoard; score: number; entries: Entry[] };
-const defaultSettings: Settings = { mode: 'manual', difficulty: 'hard', model: 'gemma4:e2b', maxTimeSeconds: DEFAULT_MAX_SECONDS, strategy: 'adaptive' };
+const defaultSettings: Settings = { mode: 'manual', difficulty: 'hard', model: 'gemma4:e2b', maxTimeSeconds: DEFAULT_MAX_SECONDS, strategy: 'adaptive', extendedThinking: false };
 const initialBoard = [0,0,0,0,0,2,0,0,0,0,2,0,0,0,0,0];
 const arrows = { up: ArrowUp, right: ArrowRight, down: ArrowDown, left: ArrowLeft };
 const keyDirections: Record<string, Direction> = { ArrowUp: 'up', ArrowRight: 'right', ArrowDown: 'down', ArrowLeft: 'left', w: 'up', d: 'right', s: 'down', a: 'left' };
@@ -40,8 +41,8 @@ export default function Game2048() {
   const maxTile = Math.max(...game.board);
   const dirty = JSON.stringify(settings) !== JSON.stringify(draft);
   const position = useMemo(() => settings.mode === 'agent' && settings.strategy === 'adaptive' ? assessPosition(game.board) : null, [settings.mode, settings.strategy, game.board]);
-  const budgetMs = position ? decisionBudget(position.pressure, settings.maxTimeSeconds) : settings.mode === 'agent' ? CLASSIC_BUDGET_MS : 0;
-  const depthLimit = position ? searchLimits(position.pressure, settings.difficulty, budgetMs).depth : settings.difficulty === 'hard' ? 2 : 1;
+  const budgetMs = position && settings.extendedThinking ? decisionBudget(position.pressure, settings.maxTimeSeconds) : settings.mode === 'agent' ? CLASSIC_BUDGET_MS : 0;
+  const depthLimit = position && settings.extendedThinking ? searchLimits(position.pressure, settings.difficulty, budgetMs).depth : settings.difficulty === 'hard' ? 2 : 1;
 
   useEffect(() => {
     if (!thinking) return;
@@ -93,7 +94,7 @@ export default function Game2048() {
       try {
         const response = await fetch('/api/2048/move', {
           method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: controller.signal,
-          body: JSON.stringify({ board: game.board, difficulty: settings.difficulty, model: settings.model, maxTimeSeconds: settings.maxTimeSeconds, strategy: settings.strategy }),
+          body: JSON.stringify({ board: game.board, difficulty: settings.difficulty, model: settings.model, maxTimeSeconds: settings.maxTimeSeconds, strategy: settings.strategy, extendedThinking: settings.extendedThinking }),
         });
         if (!response.ok) throw new Error('Could not get an agent move.');
         const data = await response.json() as { direction: Direction; actor: 'ollama' | 'engine'; reason?: string; reasonSource?: 'model' | 'rules'; decision?: DecisionReport; trace?: ModelTrace };
@@ -169,7 +170,7 @@ export default function Game2048() {
       <div className="arena-layout">
         <section className="board-card panel">
           <div className="card-heading"><div className="section-title"><span className="section-icon"><Hash size={19}/></span><div><h2>Tile board</h2><p>4 × 4 sliding puzzle</p></div></div>
-            <span className="turn-pill"><span/>{over ? 'Game over' : settings.mode === 'manual' ? 'Your turn' : thinking ? 'Agent thinking' : running ? 'Autoplay' : 'Paused'}</span>
+            <span className="turn-pill"><span/>{over ? 'Game over' : settings.mode === 'manual' ? 'Your turn' : thinking ? settings.extendedThinking ? 'Agent thinking' : 'Agent playing' : running ? 'Autoplay' : 'Paused'}</span>
           </div>
           <div className="tile-stats"><div><small>Score</small><strong>{game.score.toLocaleString()}</strong></div><div><small>Best score</small><strong><Trophy size={15}/>{best.toLocaleString()}</strong></div><div><small>Highest tile</small><strong>{maxTile}</strong></div></div>
           <div className="board-stage tile-stage">
@@ -221,9 +222,13 @@ export default function Game2048() {
                   <small>{strategy === 'adaptive' ? 'Risk-based search' : 'v0.2-style play'}</small>
                 </button>)}
               </div>
-              <p className="field-note">{draft.strategy === 'adaptive' ? 'Adjusts search depth and time to board pressure.' : 'Uses the original shallow heuristic and fixed 120s timeout.'}</p>
+              <p className="field-note">{draft.strategy === 'adaptive' ? 'With extended thinking, adjusts search depth and time to board pressure.' : 'Uses the original shallow heuristic and fixed 120s timeout.'}</p>
             </div>
-            {draft.strategy === 'adaptive' && <div className="setting-block model-block">
+            <div className="setting-block">
+              <ThinkingToggle enabled={draft.extendedThinking} onChange={v => setDraft(s => ({ ...s, extendedThinking: v }))}/>
+              <p className="field-note">{draft.extendedThinking ? 'Allows longer reasoning and deeper adaptive search.' : 'Uses shallow search and a short model response.'}</p>
+            </div>
+            {draft.strategy === 'adaptive' && draft.extendedThinking && <div className="setting-block model-block">
               <div className="field-heading"><Timer size={15}/> Maximum move time <strong className="time-value">{draft.maxTimeSeconds}s</strong></div>
               <input className="time-range" type="range" min="10" max="180" step="5" value={draft.maxTimeSeconds}
                 aria-label="Maximum move time in seconds" onChange={e => setDraft(v => ({ ...v, maxTimeSeconds: Number(e.target.value) }))}/>
@@ -239,12 +244,12 @@ export default function Game2048() {
           <button className="start-button" disabled={busy} onClick={() => start()}><Play size={17} fill="currentColor"/> Start new board <ArrowRight size={17} className="start-arrow"/></button>
           <p className="start-note">{dirty ? 'Start a new board to apply changes.' : 'Your current settings are selected.'}</p>
         </section>
-        {settings.mode === 'agent' && <div className={'decision-panel pressure-' + (position?.pressure ?? 'classic')}>
-          <div className="decision-panel-head"><BrainCircuit size={18}/><strong>Decision monitor</strong><span className="pressure-badge">{position?.pressure ?? 'classic'}</span></div>
-          <p>{position?.description ?? 'Original heuristic with a fixed time limit.'}</p>
+        {settings.mode === 'agent' && <div className={'decision-panel pressure-' + (!settings.extendedThinking ? 'classic' : position?.pressure ?? 'classic')}>
+          <div className="decision-panel-head"><BrainCircuit size={18}/><strong>Decision monitor</strong><span className="pressure-badge">{!settings.extendedThinking ? 'fast' : position?.pressure ?? 'classic'}</span></div>
+          <p>{!settings.extendedThinking ? 'Fast play uses shallow search and short explanations.' : position?.description ?? 'Original heuristic with a fixed time limit.'}</p>
           <div className="decision-stats"><span>Time budget <b>{(budgetMs / 1000).toFixed(1)}s</b></span><span>Search depth <b>up to {depthLimit}</b></span></div>
           <div className="budget-track"><span style={{ width: thinking ? `${Math.min(100, elapsedMs / budgetMs * 100)}%` : '0%' }}/></div>
-          <small>{thinking ? `${(elapsedMs / 1000).toFixed(1)}s elapsed` : settings.strategy === 'classic' ? 'Classic uses a fixed 120s limit.' : 'Budget adjusts with the board position.'}</small>
+          <small>{thinking ? `${(elapsedMs / 1000).toFixed(1)}s elapsed` : !settings.extendedThinking ? 'Fast play · fixed 120s timeout.' : settings.strategy === 'classic' ? 'Classic uses a fixed 120s limit.' : 'Budget adjusts with the board position.'}</small>
         </div>}
         {settings.mode === 'agent' && <div className="local-note"><span className="local-note-icon"><Activity size={17}/></span><div><strong>Autoplay speed</strong>
           <label className="speed-label"><select value={delay} onChange={e => setDelay(Number(e.target.value))}><option value={250}>Fast</option><option value={700}>Normal</option><option value={1800}>Slow</option></select></label>
