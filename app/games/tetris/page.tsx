@@ -8,7 +8,7 @@ import { ThinkingToggle } from '@/components/thinking-toggle';
 import { usePersistentSession } from '@/lib/persistence/use-session';
 import type { ModelTrace } from '@/lib/persistence/types';
 import type { DecisionReport } from '@/lib/2048/planning';
-import { act, cells, newTetris, pieceAt, PIECES, visibleBoard, type Piece, type TetrisAction, type TetrisState } from '@/lib/tetris/game';
+import { act, cells, lineClearPreview, newTetris, pieceAt, PIECES, visibleBoard, type LineClearPreview, type Piece, type TetrisAction, type TetrisState } from '@/lib/tetris/game';
 
 type Settings = { mode: 'manual' | 'agent'; model: string; extendedThinking: boolean };
 type Commentary = { reason?: string; actor: 'ollama' | 'engine'; decision?: DecisionReport };
@@ -32,7 +32,9 @@ export default function TetrisPage() {
   const { save, retry, reset, busy, saveError } = usePersistentSession();
   const [settings, setSettings] = useState(defaults), [draft, setDraft] = useState(defaults);
   const [game, setGame] = useState<TetrisState>(() => newTetris(12345));
-  const live = useRef(game), path = useRef<TetrisAction[]>([]), locking = useRef(false);
+  const live = useRef(game), base = useRef(game), path = useRef<TetrisAction[]>([]), locking = useRef(false);
+  const clearing = useRef(false);
+  const [clearPreview, setClearPreview] = useState<LineClearPreview | null>(null);
   const [ready, setReady] = useState(false), [running, setRunning] = useState(false), [thinking, setThinking] = useState(false);
   const [models, setModels] = useState<string[]>([]), [error, setError] = useState('');
   const [comment, setComment] = useState<Commentary | null>(null);
@@ -41,7 +43,7 @@ export default function TetrisPage() {
 
   useEffect(() => {
     const timer = setTimeout(() => {
-      const next = newTetris(seed()); live.current = next; setGame(next); setReady(true); setRunning(true);
+      const next = newTetris(seed()); live.current = next; base.current = next; setGame(next); setReady(true); setRunning(true);
       fetch('/api/models').then(r => r.json()).then(data => {
         const list: string[] = Array.isArray(data.models) ? data.models : [];
         setModels(list);
@@ -53,6 +55,11 @@ export default function TetrisPage() {
     },0);
     return () => clearTimeout(timer);
   }, []);
+  useEffect(() => {
+    if (!clearPreview) return;
+    const timer = setTimeout(() => { clearing.current = false; setClearPreview(null); }, 1000);
+    return () => clearTimeout(timer);
+  }, [clearPreview]);
   const commit = useCallback(async (actions: TetrisAction[], meta: { actor: 'human' | 'ollama' | 'engine'; reason?: string;
     reasonSource?: 'model' | 'rules'; trace?: ModelTrace; decision?: DecisionReport }) => {
     if (locking.current) return;
@@ -62,6 +69,9 @@ export default function TetrisPage() {
       ...meta, path: actions, model: meta.actor === 'human' ? undefined : settings.model,
     } }, (result, retried) => {
       const next = result.event.afterState as TetrisState;
+      const preview = lineClearPreview(base.current, actions);
+      if (preview) { clearing.current = true; setClearPreview(preview); }
+      base.current = next;
       live.current = next; path.current = []; locking.current = false; setGame(next);
       setLog(prev => [...prev, { piece: next.pieces, lines: next.lines-current.lines, reason: meta.reason }].slice(-50));
       if (meta.actor !== 'human') setComment({ actor: meta.actor, reason: meta.reason, decision: meta.decision });
@@ -71,7 +81,7 @@ export default function TetrisPage() {
     if (!saved && settings.mode === 'agent') setRunning(false);
   }, [save, settings]);
   const perform = useCallback((action: TetrisAction) => {
-    if (!ready || settings.mode !== 'manual' || !running || locking.current || busy || saveError || live.current.outcome) return;
+    if (!ready || settings.mode !== 'manual' || !running || locking.current || clearing.current || busy || saveError || live.current.outcome) return;
     const next = act(live.current,action);
     if (!next.changed) return;
     const actions = [...path.current, action];
@@ -81,10 +91,10 @@ export default function TetrisPage() {
   }, [ready, settings.mode, running, busy, saveError, commit]);
 
   useEffect(() => {
-    if (!ready || !running || settings.mode !== 'manual' || game.outcome || busy || saveError) return;
+    if (!ready || !running || settings.mode !== 'manual' || game.outcome || clearPreview || busy || saveError) return;
     const timer = setInterval(() => perform('down'), Math.max(90, 800 * .82**(game.level-1)));
     return () => clearInterval(timer);
-  }, [ready, running, settings.mode, game.outcome, game.level, busy, saveError, perform]);
+  }, [ready, running, settings.mode, game.outcome, game.level, clearPreview, busy, saveError, perform]);
   useEffect(() => {
     function key(e: KeyboardEvent) {
       if (e.target instanceof HTMLElement && (['INPUT','SELECT','TEXTAREA'].includes(e.target.tagName) || e.target.isContentEditable)) return;
@@ -97,7 +107,7 @@ export default function TetrisPage() {
     window.addEventListener('keydown',key); return () => window.removeEventListener('keydown',key);
   }, [perform, settings.mode]);
   useEffect(() => {
-    if (!ready || !running || settings.mode !== 'agent' || game.outcome || busy || saveError) return;
+    if (!ready || !running || settings.mode !== 'agent' || game.outcome || clearPreview || busy || saveError) return;
     const controller = new AbortController(); let cancelled = false;
     const timer = setTimeout(async () => {
       setThinking(true);
@@ -117,14 +127,15 @@ export default function TetrisPage() {
       } finally { if (!cancelled) setThinking(false); }
     },delay);
     return () => { cancelled = true; clearTimeout(timer); controller.abort(); setThinking(false); };
-  }, [ready, running, settings, game, busy, saveError, delay, commit]);
+  }, [ready, running, settings, game, clearPreview, busy, saveError, delay, commit]);
 
   function start(next: Settings = draft) {
     if (!reset()) return;
-    const initial = newTetris(seed()); live.current = initial; path.current = []; locking.current = false;
+    const initial = newTetris(seed()); live.current = initial; base.current = initial; path.current = []; locking.current = false;
+    clearing.current = false; setClearPreview(null);
     setGame(initial); setSettings({ ...next }); setDraft({ ...next }); setRunning(true); setError(''); setComment(null); setLog([]);
   }
-  const board = visibleBoard(game,true);
+  const board = clearPreview?.board ?? visibleBoard(game,true);
   const dirty = JSON.stringify(settings) !== JSON.stringify(draft);
   return <div className="app-shell"><LabHeader game="tetris"/>
     <main className="workspace">
@@ -133,7 +144,7 @@ export default function TetrisPage() {
       <div className="arena-layout">
         <section className="board-card panel">
           <div className="card-heading"><div className="section-title"><span className="section-icon"><Grid3X3 size={19}/></span><div><h2>Playfield</h2><p>10 × 20 · 7-bag sequence</p></div></div>
-            <div className="tetris-heading-actions"><span className="turn-pill"><span/>{game.outcome ? 'Game over' : !running ? 'Paused' : thinking ? settings.extendedThinking ? 'Agent thinking' : 'Agent playing' : settings.mode === 'agent' ? 'Autoplay' : 'Playing'}</span>
+            <div className="tetris-heading-actions"><span className="turn-pill"><span/>{clearPreview ? 'Clearing lines' : game.outcome ? 'Game over' : !running ? 'Paused' : thinking ? settings.extendedThinking ? 'Agent thinking' : 'Agent playing' : settings.mode === 'agent' ? 'Autoplay' : 'Playing'}</span>
               {!game.outcome && <button className="small-button" disabled={busy || !!saveError} onClick={() => setRunning(v => !v)} aria-label={running ? 'Pause game' : 'Resume game'}>{running ? <Pause size={15}/> : <Play size={15}/>}</button>}
             </div></div>
           <div className="tile-stats tetris-stats"><div><small>Score</small><strong><Trophy size={15}/>{game.score.toLocaleString()}</strong></div>
@@ -141,14 +152,14 @@ export default function TetrisPage() {
           <div className="tetris-stage">
             <div className="tetris-play-area">
               <div className="tetris-board" role="img" aria-label="Tetris playfield">
-                {board.map((v,i) => <span key={i} className={'tet-cell ' + (v > 0 ? 'tet-color-' + v : v < 0 ? 'tet-ghost tet-color-' + -v : '')}/>)}
+                {board.map((v,i) => <span key={i} className={'tet-cell ' + (clearPreview?.rows.includes(Math.floor(i/10)) ? 'tet-line-clear ' : '') + (v > 0 ? 'tet-color-' + v : v < 0 ? 'tet-ghost tet-color-' + -v : '')}/>)}
               </div>
               <div className="tetris-preview"><div><small>Hold</small><MiniPiece type={game.hold}/></div>
                 <div><small>Next</small>{[0,1,2].map(i => <MiniPiece key={i} type={pieceAt(game.seed,game.nextIndex+i)}/>)}</div></div>
             </div>
             {settings.mode === 'manual' && <div className="tetris-controls">{controls.map(({ action, icon: Icon, label }) =>
-              <button key={action} className="small-button" aria-label={label} title={label} disabled={!running || !!game.outcome || busy || !!saveError} onClick={() => perform(action)}><Icon size={16}/></button>)}
-              <button className="small-button" disabled={!running || game.holdUsed || !!game.outcome || busy} onClick={() => perform('hold')}>Hold</button>
+              <button key={action} className="small-button" aria-label={label} title={label} disabled={!running || !!game.outcome || !!clearPreview || busy || !!saveError} onClick={() => perform(action)}><Icon size={16}/></button>)}
+              <button className="small-button" disabled={!running || game.holdUsed || !!game.outcome || !!clearPreview || busy} onClick={() => perform('hold')}>Hold</button>
             </div>}
             <div className="board-hint"><Keyboard size={15}/>{settings.mode === 'manual' ? 'Arrows · Z/X rotate · Space drop · C hold' : 'Agent places one piece at a time'}</div>
           </div>

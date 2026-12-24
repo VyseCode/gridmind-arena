@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { act, cells, fits, HEIGHT, newTetris, pieceAt, PIECES, replayPath, rotate, WIDTH } from './game.ts';
+import { act, cells, fits, HEIGHT, lineClearPreview, newTetris, pieceAt, PIECES, replayPath, rotate, WIDTH } from './game.ts';
 import { boardValue, planTetris } from './planner.ts';
 
 test('seven bag is deterministic and contains every piece once', () => {
@@ -29,6 +29,11 @@ test('line clear scores and removes a complete row', () => {
   assert.equal(next.cleared,1); assert.equal(next.state.lines,1);
   assert.ok(next.state.score >= 100);
   assert.equal(next.state.board.slice(-WIDTH).filter(Boolean).length,0);
+  const preview = lineClearPreview(state,['hard-drop']);
+  assert.ok(preview);
+  assert.deepEqual(preview.rows,[19]);
+  assert.equal(preview.board.slice(-WIDTH).filter(Boolean).length,WIDTH);
+  assert.equal(lineClearPreview(newTetris(1),['hard-drop']),null);
 });
 test('rotations stay legal and planner returns a replayable placement', () => {
   const state = newTetris(17);
