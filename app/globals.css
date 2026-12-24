@@ -462,3 +462,19 @@ h1 { font-size: clamp(35px, 4vw, 51px); line-height: 1.13; letter-spacing: -2.8p
 .playback-field { margin: 10px 0 15px; }
 .playback-field select { display: block; width: 100%; margin-top: 5px; padding: 9px; border: 1px solid var(--border); border-radius: 8px; background: #192230; color: var(--text); }
 .agent-settings-notice { position: fixed; bottom: 20px; right: 20px; z-index: 30; max-width: min(360px, calc(100vw - 40px)); margin: 0; box-shadow: 0 8px 25px #0006; }
+.pong-stage { padding: 20px 20px 16px; border-block: 1px solid var(--subtle-border); background: radial-gradient(ellipse at center,#28384688,transparent 75%),#111923; }
+.pong-players { display: flex; justify-content: space-between; align-items: center; margin: 0 auto 10px; max-width: 650px; font-size: 13px; font-weight: 650; }
+.pong-players span:nth-child(2) { color: var(--dim); font-size: 10px; }
+.pong-court { position: relative; border: 1px solid #3a4a5c; border-radius: 12px; overflow: hidden; cursor: crosshair; touch-action: none; box-shadow: 0 10px 25px #0004; }
+.pong-field { display: block; width: 100%; height: auto; }
+.pong-overlay { position: absolute; inset: 0; display: grid; place-items: center; background: #0c101878; color: #f0f4fa; font-weight: 750; font-size: 22px; }
+.pong-select { width: 100%; margin-top: 5px; padding: 9px; border: 1px solid var(--border); border-radius: 8px; background: #192230; color: var(--text); }
+.review-pong { margin: 16px 0; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+.pong-decision { border-top: 1px solid var(--border); margin-top: 8px; padding-top: 8px; }
+.game-art-pong { background-image: radial-gradient(ellipse at center,#303450,#1d2233 76%),linear-gradient(#8275bb22 1px,transparent 1px),linear-gradient(90deg,#8275bb22 1px,transparent 1px); }
+.preview-pong { width: 180px; height: 105px; border: 1px solid #66638a; border-radius: 9px; background: #24283b; position: relative; transform: rotate(-7deg); box-shadow: 0 12px 22px #0006; }
+.preview-pong::before { content: ''; position: absolute; left: 50%; height: 100%; border-left: 2px dashed #716c99; }
+.preview-pong span, .preview-pong i { position: absolute; width: 7px; height: 30px; border-radius: 3px; top: 32px; left: 12px; background: var(--accent); }
+.preview-pong i { left: auto; right: 12px; top: 53px; background: var(--purple); }
+.preview-pong b { position: absolute; width: 9px; height: 9px; border-radius: 50%; background: white; left: 65%; top: 38%; }
+@media (min-width: 1000px) { .game-library-grid { grid-template-columns: repeat(4,minmax(0,1fr)); } }

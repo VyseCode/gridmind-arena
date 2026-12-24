@@ -24,7 +24,7 @@ export function LiveSettingsApply({ paused, canApply, dirty, sameMode, busy, onA
   if (!canApply) return null;
   return <div className="live-settings-apply">
     <div><Pause size={14}/> Autoplay paused</div>
-    <p>{!sameMode ? 'Changing the play mode requires a new game.' : 'Apply agent settings to this game, then resume.'}</p>
+    <p>{!sameMode ? 'Changing the play mode or match format requires a new game.' : 'Apply agent settings to this game, then resume.'}</p>
     <button className="small-button" disabled={!paused || !dirty || !sameMode || busy} onClick={onApply}><SlidersHorizontal size={15}/> Apply to current game</button>
   </div>;
 }

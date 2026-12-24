@@ -15,11 +15,16 @@ export async function GET(request: Request, context: Context) {
     if (sequence !== null) {
       const event = await events.findOne({ sessionId: id, sequence: Number(sequence) });
       if (!event) throw new StoreError('Move not found', 404);
+      const side = url.searchParams.get('side');
+      if (side && event.action?.pongDecisions) {
+        const decision = event.action.pongDecisions.find(d => d.side === side);
+        if (decision) event.action.trace = decision.trace;
+      }
       return Response.json({ event, undone: event.kind === 'move' && !session.activeSequences.includes(event.sequence) });
     }
     const after = Math.max(0, Number(url.searchParams.get('after')) || 0);
     const entries = await events.find({ sessionId: id, sequence: { $gt: after } })
-      .sort({ sequence: 1 }).limit(100).project({ 'action.trace': 0 }).toArray();
+      .sort({ sequence: 1 }).limit(100).project({ 'action.trace': 0, 'action.pongDecisions.trace': 0 }).toArray();
     return Response.json({ session, events: entries.map(e => ({ ...e, undone: e.kind === 'move' && !session.activeSequences.includes(e.sequence) })),
       next: entries.length === 100 ? entries[entries.length - 1].sequence : null });
   } catch (error) { return storeError(error); }
