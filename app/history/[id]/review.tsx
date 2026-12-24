@@ -4,6 +4,8 @@ import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { ArrowLeft, BrainCircuit, Database, FileText, RotateCcw, Trophy } from 'lucide-react';
 import { LabHeader } from '@/components/lab-header';
+import { ChessReviewBoard } from '@/components/chess-review-board';
+import type { ChessState } from '@/lib/chess/game';
 import { PongField } from '@/components/pong-field';
 import type { PongState, Side } from '@/lib/pong/game';
 import { visibleBoard, type TetrisState } from '@/lib/tetris/game';
@@ -16,6 +18,7 @@ async function get(url: string) {
 }
 function BoardView({ session, event }: { session: GameSession; event?: GameEvent }) {
   const state = event?.afterState ?? session.initialState;
+  if (session.game === 'chess') return <ChessReviewBoard state={state as ChessState}/>;
   if (session.game === 'pong') return <div className="review-pong"><PongField state={(event?.afterState ?? session.initialState) as PongState}/></div>;
   if (session.game === 'tetris') return <div className="tetris-board review-tetris">
     {visibleBoard(state as TetrisState,true).map((v,i) => <span key={i} className={'tet-cell ' + (v > 0 ? 'tet-color-' + v : v < 0 ? 'tet-ghost tet-color-' + -v : '')}/>)}
@@ -71,12 +74,12 @@ export default function SessionReview({ id }: { id: string }) {
     <main className="workspace history-workspace">
       <Link href="/history" className="back-link"><ArrowLeft size={15}/> All sessions</Link>
       <div className="page-heading"><div><div className="eyebrow"><span className="eyebrow-line"/> SESSION REVIEW</div>
-        <h1>{session ? session.game === '2048' ? '2048 review' : session.game === 'tetris' ? 'Tetris review' : session.game === 'pong' ? 'Pong review' : 'Tic-tac-toe review' : 'Session review'}<span className="heading-dot">.</span></h1>
+        <h1>{session ? session.game === '2048' ? '2048 review' : session.game === 'tetris' ? 'Tetris review' : session.game === 'pong' ? 'Pong review' : session.game === 'chess' ? 'Chess review' : 'Tic-tac-toe review' : 'Session review'}<span className="heading-dot">.</span></h1>
         <p>{session ? `${new Date(session.createdAt).toLocaleString()} · ${session.status}${'difficulty' in session.config ? ' · ' + session.config.difficulty : ''}` : 'Review a saved game and its decisions.'}</p></div></div>
       {error ? <div className="panel history-empty">{error}<button className="small-button" onClick={() => {setError(''); setRefresh(v => v+1);}}>Retry</button></div> : !session ? <div className="panel history-empty">Loading session…</div> : <>
         <div className="history-stats">
           {[[session.game === 'pong' ? 'Court batches' : 'Moves',session.stats.moves],[session.game === 'pong' ? 'Agent decisions' : 'Agent moves',session.stats.agentMoves],[session.game === 'pong' ? 'Human batches' : 'Human moves',session.stats.humanMoves],
-            [session.game === 'pong' ? 'Score' : session.game !== 'tic-tac-toe' ? 'Score' : 'Result', session.game === 'pong' ? (session.stats.leftScore ?? 0) + ' : ' + (session.stats.rightScore ?? 0) : session.game !== 'tic-tac-toe' ? session.stats.score ?? 0 : session.stats.outcome ?? 'In progress']].map(([label,value]) =>
+            [session.game === 'pong' || session.game === '2048' || session.game === 'tetris' ? 'Score' : 'Result', session.game === 'pong' ? (session.stats.leftScore ?? 0) + ' : ' + (session.stats.rightScore ?? 0) : session.game === '2048' || session.game === 'tetris' ? session.stats.score ?? 0 : session.stats.outcome ?? 'In progress']].map(([label,value]) =>
             <div className="panel history-stat" key={label}><Trophy size={17}/><span><small>{label}</small><strong>{value}</strong></span></div>)}
         </div>
         <div className="review-layout"><section className="panel review-preview">
@@ -99,7 +102,7 @@ export default function SessionReview({ id }: { id: string }) {
           {!events.length && <p className="review-note">No events recorded.</p>}
           {events.map(e => <article key={e.sequence} className={'review-event ' + (selected === e.sequence ? 'event-selected' : '')}>
             <button className="event-select" onClick={() => setSelected(e.sequence)}>
-              <span><strong>#{e.sequence} · {e.kind === 'undo' ? 'Undo' : e.kind === 'settings' ? 'Agent settings changed' : e.kind === 'playback' ? e.paused ? 'Autoplay paused' : 'Autoplay resumed' : (e.action?.pongRuns ? 'Rally frames' : undefined) ?? e.action?.direction ?? (e.action?.path ? 'Piece placement' : `${e.action?.mark} · square ${(e.action?.index ?? 0)+1}`)}</strong>
+              <span><strong>#{e.sequence} · {e.kind === 'undo' ? 'Undo' : e.kind === 'settings' ? 'Agent settings changed' : e.kind === 'playback' ? e.paused ? 'Autoplay paused' : 'Autoplay resumed' : (e.action?.pongRuns ? 'Rally frames' : undefined) ?? (e.action?.uci ? e.action.uci : undefined) ?? e.action?.direction ?? (e.action?.path ? 'Piece placement' : `${e.action?.mark} · square ${(e.action?.index ?? 0)+1}`)}</strong>
                 <small>{e.kind === 'undo' ? `${e.count} move(s) undone` : e.kind === 'settings' ? 'Live configuration update' : e.kind === 'playback' ? 'Playback control' : e.action?.pongRuns ? 'Court simulation' : e.action?.actor === 'human' ? 'Human' : e.action?.actor === 'engine' ? 'Engine fallback' : e.action?.model || 'Ollama'}{e.undone ? ' · Undone' : ''}</small></span>
               {e.kind === 'undo' && <RotateCcw size={15}/>}
             </button>

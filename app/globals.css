@@ -478,3 +478,12 @@ h1 { font-size: clamp(35px, 4vw, 51px); line-height: 1.13; letter-spacing: -2.8p
 .preview-pong i { left: auto; right: 12px; top: 53px; background: var(--purple); }
 .preview-pong b { position: absolute; width: 9px; height: 9px; border-radius: 50%; background: white; left: 65%; top: 38%; }
 @media (min-width: 1000px) { .game-library-grid { grid-template-columns: repeat(4,minmax(0,1fr)); } }
+.chess-review-board { display: grid; grid-template-columns: repeat(8,minmax(0,1fr)); max-width: 400px; margin: 16px auto; border: 1px solid #4d5c64; border-radius: 8px; overflow: hidden; }
+.chess-review-board span { aspect-ratio: 1; display: grid; place-items: center; font-family: "DejaVu Sans", "Segoe UI Symbol", serif; font-size: clamp(18px,3vw,36px); line-height: 1; color: #17231c; }
+.chess-review-board .chess-light { background: #d9e3c5; }.chess-review-board .chess-dark { background: #75946d; }
+.chess-review-board .chess-white-piece { color: #fff9e8; text-shadow: 0 1px 2px #18241b, 1px 0 #18241b, -1px 0 #18241b; }
+.game-art-chess { background-image: radial-gradient(ellipse at center,#3b4b35,#1b2824 76%),linear-gradient(#a0be7522 1px,transparent 1px),linear-gradient(90deg,#a0be7522 1px,transparent 1px); }
+.preview-chess { display: grid; grid-template-columns: repeat(8,18px); transform: rotate(-8deg); border: 5px solid #334737; border-radius: 7px; overflow: hidden; box-shadow: 0 12px 22px #0006; }
+.preview-chess span { width: 18px; height: 18px; display: grid; place-items: center; font-size: 15px; line-height: 1; color: #1b281b; background: #b8cf9f; }
+.preview-chess span.preview-dark { background: #789469; }
+@media (min-width: 1000px) { .game-library-grid { grid-template-columns: repeat(3,minmax(0,1fr)); } }
