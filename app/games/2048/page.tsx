@@ -1,10 +1,13 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Activity, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Bot, Check, ChevronDown, Cpu, Hash, Keyboard, MessageSquareText, Pause, Play, RotateCcw, Settings2, Shield, Sparkles, StepForward, Undo2, UserRound, Trophy, Timer, BrainCircuit } from 'lucide-react';
+import { usePersistentSession } from '@/lib/persistence/use-session';
+import { SaveStatus } from '@/components/save-status';
+import type { ModelTrace, TileState } from '@/lib/persistence/types';
 import { LabHeader, Logo } from '@/components/lab-header';
 import { assessPosition, CLASSIC_BUDGET_MS, decisionBudget, DEFAULT_MAX_SECONDS, searchLimits, type AgentStrategy, type DecisionReport } from '@/lib/2048/planning';
-import { addTile, DIRECTIONS, newBoard, slide, validDirections, type Direction, type TileBoard, type TileDifficulty } from '@/lib/2048/game';
+import { DIRECTIONS, newBoard, slide, validDirections, type Direction, type TileBoard, type TileDifficulty } from '@/lib/2048/game';
 
 type Settings = { mode: 'manual' | 'agent'; difficulty: TileDifficulty; model: string; maxTimeSeconds: number; strategy: AgentStrategy };
 type Entry = { direction: Direction; gain: number; actor: 'human' | 'ollama' | 'engine'; reason?: string; reasonSource?: 'model' | 'rules'; decision?: DecisionReport };
@@ -16,6 +19,7 @@ const keyDirections: Record<string, Direction> = { ArrowUp: 'up', ArrowRight: 'r
 const makeGame = (): Game => ({ board: newBoard(), score: 0, entries: [] });
 
 export default function Game2048() {
+  const { save, retry, reset, busy, saveError } = usePersistentSession();
   const [settings, setSettings] = useState<Settings>(defaultSettings);
   const [draft, setDraft] = useState<Settings>(defaultSettings);
   const [game, setGame] = useState<Game>({ board: initialBoard, score: 0, entries: [] });
@@ -49,7 +53,16 @@ export default function Game2048() {
   useEffect(() => {
     const timer = setTimeout(() => {
       setGame(makeGame());
-      try { setBest(Number(localStorage.getItem('gridmind-2048-best') || 0) || 0); } catch { /* Storage unavailable. */ }
+      try {
+        const legacyBest = Number(localStorage.getItem('gridmind-2048-best') || 0);
+        if (Number.isSafeInteger(legacyBest) && legacyBest > 0) void fetch('/api/sessions/import-score', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ score: legacyBest }),
+        }).catch(() => {});
+      } catch { /* Browser storage unavailable. */ }
+      fetch('/api/sessions?game=2048', { cache: 'no-store' }).then(r => r.json()).then(data => {
+        const score = data.aggregates?.[0]?.bestScore;
+        if (typeof score === 'number') setBest(prev => Math.max(prev, score));
+      }).catch(() => {});
       setReady(true);
       fetch('/api/models').then(r => r.json()).then(data => {
         const list: string[] = Array.isArray(data.models) ? data.models : [];
@@ -66,7 +79,7 @@ export default function Game2048() {
     if (!ready || game.score <= best) return;
     const timer = setTimeout(() => {
       setBest(game.score);
-      try { localStorage.setItem('gridmind-2048-best', String(game.score)); } catch { /* Storage unavailable. */ }
+
     }, 0);
     return () => clearTimeout(timer);
   }, [game.score, best, ready]);
@@ -83,50 +96,63 @@ export default function Game2048() {
           body: JSON.stringify({ board: game.board, difficulty: settings.difficulty, model: settings.model, maxTimeSeconds: settings.maxTimeSeconds, strategy: settings.strategy }),
         });
         if (!response.ok) throw new Error('Could not get an agent move.');
-        const data = await response.json() as { direction: Direction; actor: 'ollama' | 'engine'; reason?: string; reasonSource?: 'model' | 'rules'; decision?: DecisionReport };
+        const data = await response.json() as { direction: Direction; actor: 'ollama' | 'engine'; reason?: string; reasonSource?: 'model' | 'rules'; decision?: DecisionReport; trace?: ModelTrace };
         if (cancelled) return;
         const moved = slide(game.board, data.direction);
         if (!DIRECTIONS.includes(data.direction) || !moved.changed) throw new Error('Agent returned an invalid move.');
-        setPast(prev => [...prev, game].slice(-100));
-        setGame({ board: addTile(moved.board), score: game.score + moved.gain, entries: [...game.entries, { direction: data.direction, gain: moved.gain, actor: data.actor, reason: data.reason, reasonSource: data.reasonSource, decision: data.decision }].slice(-500) });
+        const saved = await save({ game: '2048', config: settings, board: game.board }, {
+          kind: 'move', action: { direction: data.direction, actor: data.actor, reason: data.reason,
+            reasonSource: data.reasonSource, decision: data.decision, trace: data.trace, model: settings.model },
+        }, (result, retried) => {
+          const state = result.event.afterState as TileState;
+          setPast(prev => [...prev, game].slice(-100));
+          setGame({ board: state.board, score: state.score, entries: [...game.entries, {
+            direction: data.direction, gain: result.event.gain ?? 0, actor: data.actor, reason: data.reason,
+            reasonSource: data.reasonSource, decision: data.decision,
+          }].slice(-500) });
+          if (retried) setRunning(true);
+        });
+        if (!saved) setRunning(false);
         setStep(false); setError('');
       } catch (err) {
         if (!cancelled) { setError(err instanceof Error ? err.message : 'Agent request failed.'); setRunning(false); setStep(false); }
       } finally { if (!cancelled) setThinking(false); }
     }, step ? 0 : delay);
     return () => { cancelled = true; clearTimeout(timer); controller.abort(); setThinking(false); };
-  }, [ready, settings, over, running, step, delay, game]);
+  }, [ready, settings, over, running, step, delay, game, save]);
 
-  function moveHuman(direction: Direction) {
-    if (!ready || settings.mode !== 'manual' || over) return;
-    const moved = slide(game.board, direction);
-    if (!moved.changed) return;
-    setPast(prev => [...prev, game].slice(-100));
-    setGame({ board: addTile(moved.board), score: game.score + moved.gain, entries: [...game.entries, { direction, gain: moved.gain, actor: 'human' as const }].slice(-500) });
-  }
+  const moveHuman = useCallback((direction: Direction) => {
+    if (!ready || settings.mode !== 'manual' || over || busy || saveError || !slide(game.board, direction).changed) return;
+    void save({ game: '2048', config: settings, board: game.board }, { kind: 'move', action: { direction, actor: 'human' } }, result => {
+      const state = result.event.afterState as TileState;
+      setPast(prev => [...prev, game].slice(-100));
+      setGame({ board: state.board, score: state.score, entries: [...game.entries, { direction, gain: result.event.gain ?? 0, actor: 'human' as const }].slice(-500) });
+    });
+  }, [ready, settings, over, busy, saveError, game, save]);
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
       if (event.target instanceof HTMLElement && (['INPUT','SELECT','TEXTAREA'].includes(event.target.tagName) || event.target.isContentEditable)) return;
       const direction = keyDirections[event.key] ?? keyDirections[event.key.toLowerCase()];
       if (!direction || settings.mode !== 'manual') return;
-      event.preventDefault();
-      if (!ready || over) return;
-      const moved = slide(game.board, direction);
-      if (!moved.changed) return;
-      setPast(prev => [...prev, game].slice(-100));
-      setGame({ board: addTile(moved.board), score: game.score + moved.gain, entries: [...game.entries, { direction, gain: moved.gain, actor: 'human' as const }].slice(-500) });
+      event.preventDefault(); moveHuman(direction);
     }
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [game, settings.mode, ready, over]);
+  }, [settings.mode, moveHuman]);
 
   function start(next: Settings = draft) {
+    if (!reset()) return;
     setSettings({ ...next }); setDraft({ ...next }); setGame(makeGame()); setPast([]);
     setRunning(next.mode === 'agent'); setStep(false); setError(''); setReady(true);
   }
   function undo() {
-    if (!past.length) return;
-    setRunning(false); setStep(false); setGame(past[past.length - 1]); setPast(prev => prev.slice(0,-1)); setError('');
+    if (!past.length || busy || saveError) return;
+    void save({ game: '2048', config: settings, board: game.board }, { kind: 'undo', count: 1 }, result => {
+      const state = result.event.afterState as TileState;
+      setRunning(false); setStep(false);
+      setGame({ ...past[past.length - 1], board: state.board, score: state.score });
+      setPast(prev => prev.slice(0,-1)); setError('');
+    });
   }
   function endTouch(x: number, y: number) {
     if (!touchStart.current) return;
@@ -153,17 +179,17 @@ export default function Game2048() {
               {game.board.map((value, i) => <div key={i} className={'tile tile-value-' + value} aria-label={value ? String(value) : 'Empty'}>{value || ''}</div>)}
             </div>
             {settings.mode === 'manual' ? <div className="tile-controls">
-              {DIRECTIONS.map(d => { const Icon = arrows[d]; return <button key={d} className="small-button" aria-label={'Move ' + d} disabled={!legal.includes(d)} onClick={() => moveHuman(d)}><Icon size={17}/></button>; })}
+              {DIRECTIONS.map(d => { const Icon = arrows[d]; return <button key={d} className="small-button" aria-label={'Move ' + d} disabled={!ready || !legal.includes(d) || busy || !!saveError} onClick={() => moveHuman(d)}><Icon size={17}/></button>; })}
             </div> : <div className="board-hint"><Bot size={15}/>{thinking ? 'Agent is choosing a direction' : running ? 'Agent autoplay is running' : 'Autoplay paused'}</div>}
             {settings.mode === 'manual' && <div className="board-hint"><Keyboard size={15}/> Use arrow keys, WASD, or swipe the board</div>}
             {maxTile >= 2048 && <div className="milestone">2048 reached! Keep playing for a higher score.</div>}
           </div>
           <div className="board-footer"><span className="move-count"><Activity size={16}/> <b>{game.entries.length}</b> moves</span>
             <div className="footer-actions">
-              {settings.mode === 'agent' && !over && <><button className="small-button" onClick={() => { setRunning(v => !v); setStep(false); }}>{running ? <Pause size={15}/> : <Play size={15}/>} {running ? 'Pause' : 'Resume'}</button>
+              {settings.mode === 'agent' && !over && <><button className="small-button" disabled={!!saveError || busy} onClick={() => { setRunning(v => !v); setStep(false); }}>{running ? <Pause size={15}/> : <Play size={15}/>} {running ? 'Pause' : 'Resume'}</button>
                 {!running && <button className="small-button" disabled={thinking || step} onClick={() => setStep(true)}><StepForward size={15}/> Step</button>}</>}
-              <button className="small-button" disabled={!past.length} onClick={undo}><Undo2 size={15}/> Undo</button>
-              <button className="small-button" onClick={() => start(settings)}><RotateCcw size={15}/> Restart</button>
+              <button className="small-button" disabled={!past.length || busy || !!saveError} onClick={undo}><Undo2 size={15}/> Undo</button>
+              <button className="small-button" disabled={busy} onClick={() => start(settings)}><RotateCcw size={15}/> Restart</button>
             </div>
           </div>
           {latest && <div className="agent-commentary commentary-O"><span className="commentary-icon"><MessageSquareText size={18}/></span>
@@ -171,6 +197,7 @@ export default function Game2048() {
               <small>{latest.actor === 'engine' ? 'Engine fallback' : settings.model} · {latest.reasonSource === 'model' ? 'Agent explanation' : 'Rules-based explanation'}</small>
               {latest.decision && <small className="decision-meta">{latest.decision.pressure} · {(latest.decision.elapsedMs / 1000).toFixed(1)}s / {(latest.decision.budgetMs / 1000).toFixed(1)}s budget · depth {latest.decision.depth}{latest.decision.timedOut ? ' · Time limit reached' : ''}{latest.decision.modelThinking ? ' · Model thinking enabled' : ''}</small>}
             </div></div>}
+          <SaveStatus error={saveError} busy={busy} retry={() => void retry()}/>
           {error && <div className="inline-error">{error}</div>}
         </section>
         <aside className="side-column"><section className="settings-card panel">
@@ -209,7 +236,7 @@ export default function Game2048() {
               <div className="model-status"><span className={'tiny-dot ' + (!models.length ? 'muted' : '')}/>{models.length ? `${models.length} local models available` : 'No local model available · fallback enabled'}</div>
             </div>
           </>}
-          <button className="start-button" onClick={() => start()}><Play size={17} fill="currentColor"/> Start new board <ArrowRight size={17} className="start-arrow"/></button>
+          <button className="start-button" disabled={busy} onClick={() => start()}><Play size={17} fill="currentColor"/> Start new board <ArrowRight size={17} className="start-arrow"/></button>
           <p className="start-note">{dirty ? 'Start a new board to apply changes.' : 'Your current settings are selected.'}</p>
         </section>
         {settings.mode === 'agent' && <div className={'decision-panel pressure-' + (position?.pressure ?? 'classic')}>

@@ -8,8 +8,8 @@ export type Connection = 'checking' | 'online' | 'offline';
 export function Logo() {
   return <span className="brand-mark" aria-hidden="true"><svg viewBox="0 0 36 36" fill="none"><path d="M7 7h9v9H7zM20 7h9v9h-9zM7 20h9v9H7z" fill="currentColor"/><path d="M20 20h9v9h-9z" stroke="currentColor" strokeWidth="2"/><path d="m22 22 5 5m0-5-5 5" stroke="currentColor" strokeWidth="1.5"/></svg></span>;
 }
-export function LabHeader({ game, connection, onRefresh, historyActive, onHistory }: {
-  game?: 'tic' | '2048'; connection?: Connection; onRefresh?: () => void; historyActive?: boolean; onHistory?: () => void;
+export function LabHeader({ game, connection, onRefresh, historyActive, onHistory, historyPage }: {
+  game?: 'tic' | '2048'; connection?: Connection; onRefresh?: () => void; historyActive?: boolean; onHistory?: () => void; historyPage?: boolean;
 }) {
   const [localConnection, setLocalConnection] = useState<Connection>('checking');
   async function refresh() {
@@ -38,6 +38,7 @@ export function LabHeader({ game, connection, onRefresh, historyActive, onHistor
       {game && <Link className={!historyActive ? 'nav-active' : ''} href={game === 'tic' ? '/games/tic-tac-toe' : '/games/2048'}>
         {game === 'tic' ? <Grid2X2 size={17}/> : <Hash size={17}/>} {game === 'tic' ? 'Tic-tac-toe' : '2048'}
       </Link>}
+      {!onHistory && <Link className={historyPage ? 'nav-active' : ''} href="/history"><History size={17}/> History</Link>}
       {onHistory && <button className={historyActive ? 'nav-active' : ''} onClick={onHistory}><History size={17}/> Match history</button>}
     </nav>
     <button className={'connection ' + status} onClick={() => void refresh()} title="Refresh Ollama connection">

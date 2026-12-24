@@ -1,17 +1,17 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
-  Activity, ArrowDownUp, ArrowRight, Bot, Check, ChevronDown, Circle, CircleHelp,
-  Cpu, Crosshair, Grid2X2, History, Layers3, Pause, Play, RotateCcw, Settings2,
+  Activity, ArrowDownUp, ArrowRight, Check, ChevronDown, Circle, CircleHelp,
+  Cpu, Crosshair, Grid2X2, Layers3, Pause, Play, RotateCcw, Settings2,
   Shield, Sparkles, Swords, Undo2, UserRound, X, Zap, MessageSquareText
 } from 'lucide-react';
+import { usePersistentSession } from '@/lib/persistence/use-session';
+import { SaveStatus } from '@/components/save-status';
 import { LabHeader, Logo } from '@/components/lab-header';
-import { boardFrom, result, winningLine, type Config, type Difficulty, type Mark, type Match, type Move } from '@/lib/tic-tac-toe/game';
+import { boardFrom, result, winningLine, type Config, type Difficulty, type Mark, type Move } from '@/lib/tic-tac-toe/game';
 
 const initialConfig: Config = { mode: 'human', difficulty: 'hard', model: 'gemma4:e2b', opponentModel: 'qwen3.5:4b', humanMark: 'X' };
-const storageKey = 'gridmind-matches-v1';
-function createMatchId() { return globalThis.crypto?.randomUUID?.() ?? String(Date.now()) + '-' + Math.random().toString(36).slice(2); }
 const difficultyLabels: Record<Difficulty, string> = { easy: 'Easy', medium: 'Medium', hard: 'Hard' };
 
 function MarkIcon({ mark, size = 28 }: { mark: Mark; size?: number }) {
@@ -39,13 +39,10 @@ export default function Arena() {
   const [connection, setConnection] = useState<'checking' | 'online' | 'offline'>('checking');
   const [running, setRunning] = useState(true);
   const [thinking, setThinking] = useState(false);
-  const [history, setHistory] = useState<Match[]>([]);
-  const [loaded, setLoaded] = useState(false);
-  const [view, setView] = useState<'arena' | 'history'>('arena');
-  const [archived, setArchived] = useState(false);
+  const { save, retry, reset, busy, saveError } = usePersistentSession();
+  const archived = false;
   const [round, setRound] = useState(1);
   const [error, setError] = useState('');
-  const recorded = useRef(false);
   const board = boardFrom(moves);
   const outcome = result(board);
   const line = winningLine(board);
@@ -75,29 +72,27 @@ export default function Arena() {
   }
   useEffect(() => {
     const timer = setTimeout(() => {
-      try {
-        const saved = JSON.parse(localStorage.getItem(storageKey) || '[]');
-        if (Array.isArray(saved)) setHistory(saved.slice(0, 100));
-      } catch { /* Ignore malformed local storage. */ }
-      setLoaded(true);
       void refreshModels();
+      // Import browser-only matches once. Keep originals until MongoDB confirms each import.
+      try {
+        const matches = JSON.parse(localStorage.getItem('gridmind-matches-v1') || '[]');
+        const migrated: string[] = JSON.parse(localStorage.getItem('gridmind-migrated-v1') || '[]');
+        if (!Array.isArray(matches) || !Array.isArray(migrated)) return;
+        void (async () => {
+          for (const match of matches) {
+            if (!match?.id || migrated.includes(match.id)) continue;
+            try {
+              const response = await fetch('/api/sessions/import', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(match) });
+              if (response.ok) { migrated.push(match.id); localStorage.setItem('gridmind-migrated-v1', JSON.stringify(migrated)); }
+            } catch { /* Retry on the next visit. */ }
+          }
+        })();
+      } catch { /* Browser storage unavailable. */ }
     }, 0);
     return () => clearTimeout(timer);
   }, []);
   useEffect(() => {
-    if (loaded) {
-      try { localStorage.setItem(storageKey, JSON.stringify(history)); } catch { /* Storage may be disabled. */ }
-    }
-  }, [history, loaded]);
-  useEffect(() => {
-    if (outcome && !recorded.current && !archived) {
-      recorded.current = true;
-      const match: Match = { id: createMatchId(), date: new Date().toISOString(), config: { ...config }, moves: [...moves], result: outcome };
-      setHistory(prev => [match, ...prev].slice(0, 100));
-    }
-  }, [outcome, moves, config, archived]);
-  useEffect(() => {
-    if (!agentTurn || !running || view !== 'arena') return;
+    if (!agentTurn || !running) return;
     const controller = new AbortController();
     let cancelled = false;
     const timer = setTimeout(async () => {
@@ -112,32 +107,39 @@ export default function Arena() {
         const data = await response.json();
         if (cancelled) return;
         if (!Number.isInteger(data.index) || data.index < 0 || data.index > 8 || boardFrom(moves)[data.index]) throw new Error('Invalid agent move.');
-        setMoves(prev => [...prev, { index: data.index, mark: turn, actor: data.actor, reason: data.reason, reasonSource: data.reasonSource,
-          model: turn === 'O' && config.mode === 'agents' ? config.opponentModel : config.model }]);
+        const move: Move = { index: data.index, mark: turn, actor: data.actor, reason: data.reason, reasonSource: data.reasonSource, durationMs: data.durationMs,
+          model: turn === 'O' && config.mode === 'agents' ? config.opponentModel : config.model };
+        const saved = await save({ game: 'tic-tac-toe', config }, { kind: 'move', action: { ...move, trace: data.trace } }, (_result, retried) => {
+          setMoves(prev => [...prev, move]);
+          if (retried) setRunning(true);
+        });
+        if (!saved) setRunning(false);
         setError('');
       } catch (err) {
         if (!cancelled) { setError(err instanceof Error ? err.message : 'Agent request failed.'); setRunning(false); }
       } finally { if (!cancelled) setThinking(false); }
     }, config.mode === 'agents' ? 650 : 250);
     return () => { cancelled = true; clearTimeout(timer); controller.abort(); setThinking(false); };
-  }, [agentTurn, running, view, moves, turn, config]);
+  }, [agentTurn, running, moves, turn, config, save]);
 
   function startMatch(next: Config = draft) {
-    setConfig({ ...next }); setDraft({ ...next }); setMoves([]); setArchived(false);
-    setRunning(true); setError(''); setView('arena'); recorded.current = false; setRound(n => n + 1);
+    if (!reset()) return;
+    setConfig({ ...next }); setDraft({ ...next }); setMoves([]);
+    setRunning(true); setError(''); setRound(n => n + 1);
   }
   function place(index: number) {
-    if (!humanTurn || outcome || board[index] || archived) return;
-    setMoves(prev => [...prev, { index, mark: humanMark, actor: 'human' }]);
+    if (!humanTurn || outcome || board[index] || busy || saveError) return;
+    const move: Move = { index, mark: humanMark, actor: 'human' };
+    void save({ game: 'tic-tac-toe', config }, { kind: 'move', action: move }, () => setMoves(prev => [...prev, move]));
     setError('');
   }
   function undo() {
-    if (lastHumanMove < 0 || config.mode !== 'human' || archived || outcome) return;
-    setMoves(prev => prev.slice(0, lastHumanMove)); setRunning(true); setError('');
-  }
-  function openMatch(match: Match) {
-    setConfig(match.config); setDraft(match.config); setMoves(match.moves); setArchived(true);
-    setRunning(false); setView('arena'); setError(''); recorded.current = true;
+    if (lastHumanMove < 0 || config.mode !== 'human' || outcome || busy || saveError) return;
+    const count = moves.length - lastHumanMove;
+    void save({ game: 'tic-tac-toe', config }, { kind: 'undo', count }, (_result, retried) => {
+      setMoves(prev => prev.slice(0, -count)); setRunning(true); setError('');
+      if (retried) setRunning(true);
+    });
   }
   const xName = config.mode === 'human' ? humanMark === 'X' ? 'You' : 'Ollama agent' : 'Agent X';
   const oName = config.mode === 'human' ? humanMark === 'O' ? 'You' : 'Ollama agent' : 'Agent O';
@@ -147,10 +149,9 @@ export default function Arena() {
   const updateDraft = <K extends keyof Config>(key: K, value: Config[K]) => setDraft(prev => ({ ...prev, [key]: value }));
 
   return <div className="app-shell">
-    <LabHeader game="tic" connection={connection} onRefresh={() => void refreshModels()}
-      historyActive={view === 'history'} onHistory={() => setView('history')}/>
+    <LabHeader game="tic" connection={connection} onRefresh={() => void refreshModels()}/>
     <main className="workspace">
-      {view === 'arena' ? <>
+      <>
         <div className="page-heading">
           <div><div className="eyebrow"><span className="eyebrow-line"/> AI PLAYGROUND <span className="eyebrow-slash">/</span> GAME 01</div>
           <h1>Tic-tac-toe arena<span className="heading-dot">.</span></h1>
@@ -171,7 +172,7 @@ export default function Arena() {
               <div className="board" role="group" aria-label="Tic-tac-toe squares">
                 {board.map((cell, index) => <button key={index}
                   className={'square ' + (cell ? 'occupied mark-' + cell : '') + (line?.includes(index) ? ' winning' : '') + (!cell && humanTurn && !outcome && !archived ? ' playable' : '')}
-                  disabled={!!cell || !humanTurn || !!outcome || archived}
+                  disabled={!!cell || !humanTurn || !!outcome || archived || busy || !!saveError}
                   onClick={() => place(index)} aria-label={`Square ${index + 1}${cell ? ', ' + cell : ', empty'}`}>
                   <span className="square-number">{String(index + 1).padStart(2,'0')}</span>
                   {cell ? <span className="square-mark"><MarkIcon mark={cell} size={76}/></span>
@@ -185,8 +186,8 @@ export default function Arena() {
               <span className="move-count"><Activity size={16}/> <b>{moves.length}</b> / 9 moves</span>
               <div className="footer-actions">
                 {config.mode === 'agents' && !outcome && !archived && <button className="small-button" onClick={() => setRunning(v => !v)}>{running ? <Pause size={15}/> : <Play size={15}/>} {running ? 'Pause' : 'Resume'}</button>}
-                {config.mode === 'human' && !archived && <button className="small-button" onClick={undo} disabled={lastHumanMove < 0 || !!outcome}><Undo2 size={15}/> Undo</button>}
-                <button className="small-button" onClick={() => startMatch(config)}><RotateCcw size={15}/> Restart</button>
+                {config.mode === 'human' && !archived && <button className="small-button" onClick={undo} disabled={lastHumanMove < 0 || !!outcome || busy || !!saveError}><Undo2 size={15}/> Undo</button>}
+                <button className="small-button" disabled={busy} onClick={() => startMatch(config)}><RotateCcw size={15}/> Restart</button>
               </div>
             </div>
             {latestAgentMove && <div className={'agent-commentary commentary-' + latestAgentMove.mark}>
@@ -197,6 +198,7 @@ export default function Arena() {
               </div>
             </div>}
             {moves.some(m => m.actor === 'engine') && <div className="fallback-note"><CircleHelp size={15}/> An engine fallback was used. See the move log for details.</div>}
+            <SaveStatus error={saveError} busy={busy} retry={() => void retry()}/>
             {error && <div className="inline-error">{error} <button onClick={() => {setError(''); setRunning(true);}}>Retry</button></div>}
           </section>
           <aside className="side-column">
@@ -235,7 +237,7 @@ export default function Arena() {
                 {draft.mode === 'agents' && <ModelSelect label="Agent O" value={draft.opponentModel} models={models} onChange={v => updateDraft('opponentModel',v)} disabled={!models.length}/>}
                 <div className="model-status"><span className={connection === 'online' && models.length ? 'tiny-dot' : 'tiny-dot muted'}/>{connection === 'online' ? models.length ? `${models.length} local models available` : 'No local models found' : connection === 'checking' ? 'Checking Ollama…' : 'Ollama offline · engine fallback available'}</div>
               </div>
-              <button className="start-button" onClick={() => startMatch()}><Play size={17} fill="currentColor"/> Start new match <ArrowRight size={17} className="start-arrow"/></button>
+              <button className="start-button" disabled={busy} onClick={() => startMatch()}><Play size={17} fill="currentColor"/> Start new match <ArrowRight size={17} className="start-arrow"/></button>
               <p className="start-note">{dirty ? 'Settings changed. Start a new match to apply.' : 'Settings apply when you start a new match.'}</p>
             </section>
             <div className="local-note"><span className="local-note-icon"><Zap size={17}/></span><div><strong>Local by design</strong><p>Moves run through your Ollama instance. No cloud model required.</p></div></div>
@@ -247,16 +249,7 @@ export default function Arena() {
               <span><strong>Move {i+1} · Square {move.index+1}</strong><small>{move.actor === 'human' ? 'You' : move.actor === 'engine' ? 'Engine fallback' : move.model || 'Ollama'}{move.reasonSource === 'rules' ? ' · Rules-based explanation' : ''}</small>
                 {move.actor !== 'human' && move.reason && <p className="log-reason">{move.reason}</p>}</span></div>)}</div>}
         </section>
-      </> : <section className="history-view">
-        <div className="eyebrow"><span className="eyebrow-line"/> SESSION ARCHIVE</div><h1>Match history<span className="heading-dot">.</span></h1>
-        <p>Completed matches saved in this browser.</p>
-        <div className="panel history-panel">
-          {!history.length ? <div className="history-empty"><History size={30}/><h2>No completed matches yet</h2><p>Finish a game in the arena to save it here.</p><button className="small-button" onClick={() => setView('arena')}>Return to arena <ArrowRight size={15}/></button></div> :
-            history.map(match => <div className="history-row" key={match.id}><span className="section-icon">{match.config.mode === 'human' ? <UserRound size={18}/> : <Bot size={18}/>}</span>
-              <div><strong>{match.result === 'draw' ? 'Draw' : `${match.result} wins`} · {match.config.mode === 'human' ? 'Player vs AI' : 'AI vs AI'}</strong><small>{new Date(match.date).toLocaleString()} · {difficultyLabels[match.config.difficulty]} · {match.moves.length} moves</small></div>
-              <button className="small-button" onClick={() => openMatch(match)}>View match <ArrowRight size={15}/></button></div>)}
-        </div>
-      </section>}
+      </>
       <footer className="site-footer"><span><Logo/> Gridmind Arena</span><span><Cpu size={14}/> Local AI workspace</span></footer>
     </main>
   </div>;
