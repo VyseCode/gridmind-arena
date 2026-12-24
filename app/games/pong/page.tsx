@@ -11,9 +11,9 @@ import { AgentSettingsGate, LiveSettingsApply } from '@/components/agent-setting
 import { usePersistentSession } from '@/lib/persistence/use-session';
 import { useLiveAgentControls } from '@/lib/persistence/use-live-agent';
 import type { PongDecision } from '@/lib/persistence/types';
-import { appendRun, clamp, FIELD_H, paddlePosition, newPong, paddleTarget, preferredAim, tickPong, type Aim, type PongConfig, type PongRun, type PongState, type Side } from '@/lib/pong/game';
+import { BALL_SPEEDS, appendRun, clamp, FIELD_H, paddlePosition, newPong, paddleTarget, preferredAim, tickPong, type Aim, type BallSpeed, type PongConfig, type PongRun, type PongState, type Side } from '@/lib/pong/game';
 
-const defaults: PongConfig = { mode: 'human', model: 'gemma4:e2b', opponentModel: 'qwen3.5:4b', difficulty: 'hard', extendedThinking: false, pureLlm: false, targetScore: 5 };
+const defaults: PongConfig = { mode: 'human', model: 'gemma4:e2b', opponentModel: 'qwen3.5:4b', difficulty: 'hard', extendedThinking: false, pureLlm: false, ballSpeed: 'normal', targetScore: 5 };
 const newSeed = () => globalThis.crypto.getRandomValues(new Uint32Array(1))[0];
 export default function PongPage() {
   const { save, retry, reset, busy, saveError } = usePersistentSession();
@@ -119,7 +119,7 @@ export default function PongPage() {
       aims.current[side] = preferredAim(current,side);
       try {
         const response = await fetch('/api/pong/strategy', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-          signal: controller.signal, body: JSON.stringify({ state: current, side, model, extendedThinking: config.extendedThinking }) });
+          signal: controller.signal, body: JSON.stringify({ state: current, side, model, extendedThinking: config.extendedThinking, ballSpeed: config.ballSpeed ?? 'normal' }) });
         const data = await response.json();
         if (controller.signal.aborted || !response.ok || !['top','center','bottom'].includes(data.aim)) return;
         const decision = data as PongDecision;
@@ -144,7 +144,7 @@ export default function PongPage() {
       setPureStatus(prev => ({ ...prev, [side]: 'updating' }));
       try {
         const response = await fetch('/api/pong/action', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-          signal: controller.signal, body: JSON.stringify({ state: live.current, side, model, extendedThinking: config.extendedThinking }) });
+          signal: controller.signal, body: JSON.stringify({ state: live.current, side, model, extendedThinking: config.extendedThinking, ballSpeed: config.ballSpeed ?? 'normal' }) });
         const data = await response.json();
         if (!response.ok || !Number.isInteger(data.paddleY)) throw new Error(data.error || 'Model position unavailable.');
         if (controller.signal.aborted) return;
@@ -212,7 +212,7 @@ export default function PongPage() {
         <h1>Pong arena<span className="heading-dot">.</span></h1><p>Rally against a local agent or watch two agents compete in real time.</p></div></div>
       <div className="arena-layout">
         <section className="board-card panel">
-          <div className="card-heading"><div className="section-title"><span className="section-icon"><Gamepad2 size={19}/></span><div><h2>Rally court</h2><p>First to {config.targetScore} points</p></div></div>
+          <div className="card-heading"><div className="section-title"><span className="section-icon"><Gamepad2 size={19}/></span><div><h2>Rally court</h2><p>First to {config.targetScore} points · {config.ballSpeed ?? 'normal'} ball</p></div></div>
             <span className="turn-pill"><span/>{state.outcome ? state.outcome === 'left' && config.mode === 'human' ? 'You win' : agentLabel(state.outcome) + ' wins' : running ? 'Playing' : 'Paused'}</span></div>
           <div className="pong-stage">
             <div className="pong-players"><span className="mark-X">{agentLabel('left')}</span><span>VS</span><span className="mark-O">{agentLabel('right')}</span></div>
@@ -238,7 +238,13 @@ export default function PongPage() {
             <div className="setting-block"><div className="field-heading">Agent difficulty</div><div className="difficulty-options">
               {(['easy','medium','hard'] as const).map(d => <button key={d} className={draft.difficulty === d ? 'chosen' : ''} aria-pressed={draft.difficulty === d} onClick={() => setDraft(v => ({ ...v, difficulty: d }))}>{d[0].toUpperCase()+d.slice(1)}</button>)}
             </div><p className="field-note">Controls paddle speed and interception accuracy.</p></div>
-            <div className="setting-block"><PureLlmToggle enabled={!!draft.pureLlm} onChange={v => setDraft(c => ({ ...c, pureLlm: v }))}/>
+            <label className="field-label playback-field">Ball speed
+              <select value={draft.ballSpeed ?? 'normal'} onChange={e => setDraft(c => ({ ...c, ballSpeed: e.target.value as BallSpeed }))}>
+                {BALL_SPEEDS.map(speed => <option key={speed} value={speed}>{({ slowest: 'Slowest · ⅛×', slow: 'Slow · ½×', normal: 'Normal · 1×', fast: 'Fast · 1.5×' })[speed]}</option>)}
+              </select>
+              <small className="field-note">Slowest gives the LLM more time to update its paddle position.</small>
+            </label>
+            <div className="setting-block"><PureLlmToggle enabled={!!draft.pureLlm} onChange={v => setDraft(c => ({ ...c, pureLlm: v, ballSpeed: v ? 'slowest' : c.ballSpeed }))}/>
               <p className="field-note">{draft.pureLlm ? 'The court stays live. The model updates paddle positions in the background without explanations.' : 'Paddles use real-time prediction with model-selected shot strategy.'}</p></div>
             <div className="setting-block"><ThinkingToggle enabled={!!draft.extendedThinking} onChange={v => setDraft(c => ({ ...c, extendedThinking: v }))}/>
               <p className="field-note">{draft.pureLlm ? 'Longer reasoning can make position updates less frequent. The court keeps moving.' : 'Longer reasoning runs in the background. Rallies continue.'}</p></div>

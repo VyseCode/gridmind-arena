@@ -49,3 +49,14 @@ test('direct paddle actions do not depend on ball prediction', async () => {
   assert.equal(paddlePosition(999),438);
   assert.equal(paddlePosition(240.6),241);
 });
+
+test('ball speeds scale displacement and replay consistently', () => {
+  const state = { ...newPong(42), serveTicks: 0, ball: { x: 400, y: 240, vx: 8, vy: 4 } };
+  for (const [ballSpeed, factor] of [['slowest', .125], ['slow', .5], ['normal', 1], ['fast', 1.5]] as const) {
+    const settings = { ...config, ballSpeed };
+    const next = tickPong(state,240,240,settings);
+    assert.equal(next.ball.x, 400 + 8*factor);
+    assert.equal(next.ball.y, 240 + 4*factor);
+    assert.deepEqual(replayPong(state,[{left:240,right:240,ticks:1}],settings),next);
+  }
+});

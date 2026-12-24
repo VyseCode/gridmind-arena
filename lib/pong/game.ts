@@ -4,9 +4,12 @@ export type Aim = 'top' | 'center' | 'bottom';
 export type PaddleAction = 'up' | 'down' | 'hold';
 export const ACTION_TICKS = 12;
 export type PongDifficulty = 'easy' | 'medium' | 'hard';
+export const BALL_SPEEDS = ['slowest','slow','normal','fast'] as const;
+export type BallSpeed = typeof BALL_SPEEDS[number];
+export const ballSpeedScale = (speed: BallSpeed = 'normal') => ({ slowest: .125, slow: .5, normal: 1, fast: 1.5 })[speed];
 export type PongConfig = {
   mode: 'human' | 'agents'; model: string; opponentModel: string; difficulty: PongDifficulty;
-  extendedThinking?: boolean; pureLlm?: boolean; targetScore: number;
+  extendedThinking?: boolean; pureLlm?: boolean; ballSpeed?: BallSpeed; targetScore: number;
 };
 export type PongState = {
   seed: number; tick: number; left: number; right: number; ball: { x: number; y: number; vx: number; vy: number };
@@ -34,7 +37,9 @@ export function tickPong(state: PongState, leftTarget: number, rightTarget: numb
   const next = { ...state, tick: state.tick+1, left, right, ball: { ...state.ball } };
   if (state.serveTicks > 0) { next.serveTicks--; return next; }
   const b = next.ball; const oldX = b.x;
-  b.x += b.vx; b.y += b.vy; next.rallyTicks++;
+  // Keep base velocity for consistent bounces. Scale displacement for the selected speed.
+  const speed = ballSpeedScale(config.ballSpeed);
+  b.x += b.vx * speed; b.y += b.vy * speed; next.rallyTicks++;
   if (b.y < BALL_R) { b.y = BALL_R + (BALL_R-b.y); b.vy = Math.abs(b.vy); }
   if (b.y > FIELD_H-BALL_R) { b.y = FIELD_H-BALL_R - (b.y-(FIELD_H-BALL_R)); b.vy = -Math.abs(b.vy); }
   const leftFace = PADDLE_X+PADDLE_W+BALL_R, rightFace = FIELD_W-PADDLE_X-PADDLE_W-BALL_R;

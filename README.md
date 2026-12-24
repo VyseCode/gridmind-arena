@@ -1,6 +1,6 @@
 # Gridmind Arena
 
-Gridmind Arena v0.6.2 is a local-first Next.js game lab for human and Ollama-powered play.
+Gridmind Arena v0.6.3 is a local-first Next.js game lab for human and Ollama-powered play.
 
 ## Run locally
 
@@ -21,7 +21,7 @@ Open [Tic-tac-toe](/games/tic-tac-toe) from the game library. Play against an ag
 
 ### Pong
 
-Open [Pong](/games/pong) for Player vs Agent or Agent vs Agent. Move the left paddle with W/S, the arrow keys, or a pointer. First to the selected score wins.
+Open [Pong](/games/pong) for Player vs Agent or Agent vs Agent. Move the left paddle with W/S, the arrow keys, or a pointer. First to the selected score wins. Choose Slowest (⅛×), Slow (½×), Normal (1×), or Fast (1.5×) ball speed. Enabling Pure LLM control selects Slowest by default. The speed can be changed while Agent vs Agent is paused.
 
 Paddles track the predicted interception point in real time. Ollama chooses return direction asynchronously, so a slow model never stalls the rally. Extended thinking is opt-in and applies to the next strategy requests. Both modes save replayable court frames and returned agent traces to MongoDB. In Agent vs Agent, pause to change models, difficulty, or thinking and apply them to the current match.
 
