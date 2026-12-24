@@ -1,4 +1,4 @@
-import { candidateMoves, explainMove, legalMoves, result, type Board, type Difficulty, type Mark } from '@/lib/game';
+import { candidateMoves, explainMove, legalMoves, result, type Board, type Difficulty, type Mark } from '@/lib/tic-tac-toe/game';
 import { localModels, ollamaUrl } from '@/lib/ollama';
 
 const guidance: Record<Difficulty, string> = {
