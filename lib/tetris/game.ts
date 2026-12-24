@@ -155,3 +155,29 @@ export function visibleBoard(state: TetrisState, ghost = false): number[] {
   }
   return board.slice(HIDDEN*WIDTH);
 }
+
+export type LineClearPreview = { board: number[]; rows: number[] };
+// Capture the locked board before rows are removed for the line-clear animation.
+export function lineClearPreview(state: TetrisState, path: TetrisAction[]): LineClearPreview | null {
+  let current = state;
+  for (const action of path) {
+    const next = act(current, action);
+    if (!next.changed) return null;
+    if (next.locked) {
+      if (!next.cleared || !current.active) return null;
+      const pose = action === 'hard-drop' ? landing(current.board, current.active) : current.active;
+      const board = [...current.board];
+      for (const [dx,dy] of cells(pose.type, pose.rotation)) {
+        const x = pose.x + dx, y = pose.y + dy;
+        if (y >= 0 && y < HEIGHT) board[y * WIDTH + x] = PIECES.indexOf(pose.type) + 1;
+      }
+      const rows: number[] = [];
+      for (let y = HIDDEN; y < HEIGHT; y++) {
+        if (board.slice(y * WIDTH, (y + 1) * WIDTH).every(Boolean)) rows.push(y - HIDDEN);
+      }
+      return { board: board.slice(HIDDEN * WIDTH), rows };
+    }
+    current = next.state;
+  }
+  return null;
+}

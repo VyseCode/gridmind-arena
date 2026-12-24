@@ -1,6 +1,6 @@
 # Gridmind Arena
 
-Gridmind Arena v0.5.0 is a local-first Next.js game lab for human and Ollama-powered play.
+Gridmind Arena v0.5.1 is a local-first Next.js game lab for human and Ollama-powered play.
 
 ## Run locally
 
@@ -21,7 +21,7 @@ Open [Tic-tac-toe](/games/tic-tac-toe) from the game library. Play against an ag
 
 ### Tetris
 
-Open [Tetris](/games/tetris) for solo play or autonomous Ollama play. Use the arrow keys to move and soft-drop, X/Z or the up arrow to rotate, Space to hard-drop, and C or Shift to hold. The playfield includes a ghost piece, hold slot, next queue, score, lines and levels. On-screen controls are also available.
+Open [Tetris](/games/tetris) for solo play or autonomous Ollama play. Use the arrow keys to move and soft-drop, X/Z or the up arrow to rotate, Space to hard-drop, and C or Shift to hold. The playfield includes a ghost piece, hold slot, next queue, score, lines and levels. Completed rows highlight for one second before clearing in both play modes. On-screen controls are also available.
 
 The agent searches reachable placements using the deterministic seven-bag queue, hold and wall kicks. Fast play uses a shallow beam search. **Extended thinking** enables deeper search and Ollama thinking on supported models. The search favors line clears, low stacks and fewer holes. It is bounded and heuristic, so it cannot guarantee perfect play for every sequence. Each locked piece and its action path are saved to MongoDB for replay.
 
