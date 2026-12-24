@@ -2,7 +2,7 @@ import { slide, validDirections, type TileBoard, type TileDifficulty } from './g
 
 export type Pressure = 'calm' | 'elevated' | 'critical';
 export type DecisionReport = {
-  pressure: Pressure | 'classic' | 'tetris';
+  pressure: Pressure | 'classic' | 'tetris' | 'pong';
   budgetMs: number;
   elapsedMs: number;
   depth: number;

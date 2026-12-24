@@ -2,6 +2,7 @@ import 'server-only';
 import packageInfo from '../../package.json';
 import { collections } from './mongo';
 import { boardFrom, emptyBoard, result, type Config, type Move } from '../tic-tac-toe/game';
+import { newPong, replayPong, type PongConfig, type PongState } from '../pong/game';
 import { newTetris, replayPath, type TetrisState } from '../tetris/game';
 import { slide, validDirections, DIRECTIONS } from '../2048/game';
 import type { GameConfig, GameEvent, GameKind, GameSession, GameState, MoveAction, SessionStats, TicState, TileConfig, TileState, TetrisConfig } from './types';
@@ -17,6 +18,13 @@ function validateConfig(game: GameKind, config: unknown): asserts config is Game
   if (!config || typeof config !== 'object') throw new StoreError('Invalid game configuration');
   const c = config as Record<string, unknown>;
   if (c.playbackDelayMs !== undefined && (!Number.isInteger(c.playbackDelayMs) || Number(c.playbackDelayMs) < 100 || Number(c.playbackDelayMs) > 5000)) throw new StoreError('Invalid playback speed');
+  if (game === 'pong') {
+    if (!['human','agents'].includes(String(c.mode)) || typeof c.model !== 'string' || !c.model || c.model.length > 200 ||
+      typeof c.opponentModel !== 'string' || !c.opponentModel || c.opponentModel.length > 200 ||
+      !['easy','medium','hard'].includes(String(c.difficulty)) || ![3,5,7,11].includes(Number(c.targetScore)) ||
+      (c.extendedThinking !== undefined && typeof c.extendedThinking !== 'boolean')) throw new StoreError('Invalid Pong configuration');
+    return;
+  }
   if (game === 'tetris') {
     if (!['manual','agent'].includes(String(c.mode)) || typeof c.model !== 'string' || !c.model || c.model.length > 200 || (c.extendedThinking !== undefined && typeof c.extendedThinking !== 'boolean')) throw new StoreError('Invalid Tetris configuration');
     return;
@@ -29,16 +37,21 @@ function validateConfig(game: GameKind, config: unknown): asserts config is Game
     !Number.isInteger(c.maxTimeSeconds) || Number(c.maxTimeSeconds) < 10 || Number(c.maxTimeSeconds) > 180) throw new StoreError('Invalid 2048 configuration');
 }
 export function initialStats(game: GameKind, state: GameState): SessionStats {
+  if (game === 'pong') return { moves: 0, humanMoves: 0, agentMoves: 0, decisionTimeMs: 0, timedOutMoves: 0, models: [],
+    leftScore: 0, rightScore: 0, rallies: 0, longestRally: 0, outcome: null };
   if (game === 'tetris') return { moves: 0, humanMoves: 0, agentMoves: 0, decisionTimeMs: 0, timedOutMoves: 0, models: [], score: 0, peakScore: 0, lines: 0, peakLines: 0, level: 1, pieces: 0, outcome: null };
   return game === '2048' ? { moves: 0, humanMoves: 0, agentMoves: 0, decisionTimeMs: 0, timedOutMoves: 0, models: [], score: 0, peakScore: 0, peakTile: (state as TileState).highestTile, highestTile: (state as TileState).highestTile, outcome: (state as TileState).outcome }
     : { moves: 0, humanMoves: 0, agentMoves: 0, decisionTimeMs: 0, timedOutMoves: 0, models: [], outcome: (state as TicState).outcome };
 }
 export async function createSession(id: unknown, game: unknown, config: unknown, board?: unknown, source: 'live' | 'legacy' = 'live', date?: string, seed?: unknown) {
-  if (!validId(id) || (game !== 'tic-tac-toe' && game !== '2048' && game !== 'tetris')) throw new StoreError('Invalid session');
+  if (!validId(id) || (game !== 'tic-tac-toe' && game !== '2048' && game !== 'tetris' && game !== 'pong')) throw new StoreError('Invalid session');
   validateConfig(game, config);
   let state: GameState;
   if (game === 'tic-tac-toe') state = { board: emptyBoard(), outcome: null };
-  else if (game === 'tetris') {
+  else if (game === 'pong') {
+    if (!Number.isInteger(seed) || Number(seed) < 0 || Number(seed) > 0xffffffff) throw new StoreError('Invalid Pong seed');
+    state = newPong(Number(seed));
+  } else if (game === 'tetris') {
     if (!Number.isInteger(seed) || Number(seed) < 0 || Number(seed) > 0xffffffff) throw new StoreError('Invalid Tetris seed');
     state = newTetris(Number(seed));
   } else {
@@ -69,7 +82,7 @@ function applyMove(session: GameSession, action: MoveAction): { state: GameState
   const stats = { ...session.stats, moves: session.stats.moves + 1,
     humanMoves: session.stats.humanMoves + Number(action.actor === 'human'),
     agentMoves: session.stats.agentMoves + Number(action.actor !== 'human') };
-  if (action.actor !== 'human') {
+  if (action.actor !== 'human' && session.game !== 'pong') {
     const duration = action.decision?.elapsedMs ?? action.durationMs ?? (typeof action.trace?.response.total_duration === 'number' ? action.trace.response.total_duration / 1_000_000 : 0);
     action.durationMs = Number.isFinite(duration) ? Math.max(0, Math.round(duration)) : 0;
     stats.decisionTimeMs = (stats.decisionTimeMs ?? 0) + action.durationMs;
@@ -80,6 +93,36 @@ function applyMove(session: GameSession, action: MoveAction): { state: GameState
     if (entry) { entry.moves++; entry.decisionTimeMs += action.durationMs; }
     else models.push({ model, moves: 1, decisionTimeMs: action.durationMs });
     stats.models = models;
+  }
+  if (session.game === 'pong') {
+    const config = session.config as PongConfig;
+    if (!action.pongRuns || (!action.pongRuns.length && !action.pongDecisions?.length) || (config.mode === 'human' && action.actor !== 'human') ||
+      (config.mode === 'agents' && action.actor === 'human')) throw new StoreError('Invalid Pong frame batch');
+    const next = replayPong(session.state as PongState, action.pongRuns, config);
+    if (!next) throw new StoreError('Invalid Pong frame batch');
+    Object.assign(stats, { leftScore: next.leftScore, rightScore: next.rightScore, rallies: next.leftScore+next.rightScore,
+      longestRally: Math.max(next.longestRally,next.rallyTicks), outcome: next.outcome });
+    // Agent decisions are independent of frame batches and include both sides in AvA.
+    stats.agentMoves = session.stats.agentMoves;
+    if (action.pongDecisions) {
+      if (!Array.isArray(action.pongDecisions) || action.pongDecisions.length > 20) throw new StoreError('Invalid Pong decisions');
+      for (const d of action.pongDecisions) {
+        if (!['left','right'].includes(d.side) || !['top','center','bottom'].includes(d.aim) ||
+          !['ollama','engine'].includes(d.actor) || typeof d.model !== 'string' || d.model.length > 200 ||
+          (d.trace && JSON.stringify(d.trace).length > 4_000_000)) throw new StoreError('Invalid Pong decision');
+        stats.agentMoves++;
+        const ms = Math.max(0, Math.round(d.decision?.elapsedMs ?? 0));
+        stats.decisionTimeMs = (stats.decisionTimeMs ?? 0) + ms;
+        stats.timedOutMoves = (stats.timedOutMoves ?? 0) + Number(!!d.decision?.timedOut);
+        const models = (stats.models ?? []).map(m => ({ ...m }));
+        const model = d.actor === 'engine' ? 'Engine fallback' : d.model;
+        const entry = models.find(m => m.model === model);
+        if (entry) { entry.moves++; entry.decisionTimeMs += ms; }
+        else models.push({ model, moves: 1, decisionTimeMs: ms });
+        stats.models = models;
+      }
+    }
+    return { state: next, stats };
   }
   if (session.game === 'tic-tac-toe') {
     const state = session.state as TicState, config = session.config as Config;
@@ -132,7 +175,7 @@ export async function mutateSession(id: string, operationId: unknown, revision: 
     const base = { _id: eventId, sessionId: id, sequence: session.revision + 1, createdAt: new Date().toISOString(),
       beforeState: session.state, beforeStats: session.stats };
     if (mutation.kind === 'settings' || mutation.kind === 'playback') {
-      const agentMode = session.game === 'tic-tac-toe' ? session.config.mode === 'agents' : session.config.mode === 'agent';
+      const agentMode = session.game === 'tic-tac-toe' || session.game === 'pong' ? session.config.mode === 'agents' : session.config.mode === 'agent';
       if (!agentMode || session.status !== 'active') throw new StoreError('Live controls require an active autoplay session', 409);
     }
     if (mutation.kind === 'move') {
@@ -144,6 +187,7 @@ export async function mutateSession(id: string, operationId: unknown, revision: 
     } else if (mutation.kind === 'settings') {
       if (session.playback !== 'paused') throw new StoreError('Pause autoplay before changing settings', 409);
       validateConfig(session.game, mutation.config);
+      if (session.game === 'pong' && (mutation.config as PongConfig).targetScore !== (session.config as PongConfig).targetScore) throw new StoreError('Start a new game to change the winning score', 409);
       if (mutation.config.mode !== session.config.mode) throw new StoreError('Start a new game to change play mode', 409);
       event = { ...base, kind: 'settings', beforeConfig: session.config, afterConfig: mutation.config,
         afterState: session.state, afterStats: session.stats };

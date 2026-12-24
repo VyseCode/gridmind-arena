@@ -1,6 +1,6 @@
 # Gridmind Arena
 
-Gridmind Arena v0.5.2 is a local-first Next.js game lab for human and Ollama-powered play.
+Gridmind Arena v0.6.0 is a local-first Next.js game lab for human and Ollama-powered play.
 
 ## Run locally
 
@@ -18,6 +18,12 @@ The default Ollama endpoint is `http://127.0.0.1:11434`. Use an address reachabl
 ### Tic-tac-toe
 
 Open [Tic-tac-toe](/games/tic-tac-toe) from the game library. Play against an agent or watch two agents compete. Choose X to move first or O to let the agent open. Easy allows any legal move, Medium prioritizes immediate wins and blocks, and Hard restricts moves to minimax-optimal choices. Matches support undo, restart, agent pause/resume, explanations and database-backed match history.
+
+### Pong
+
+Open [Pong](/games/pong) for Player vs Agent or Agent vs Agent. Move the left paddle with W/S, the arrow keys, or a pointer. First to the selected score wins.
+
+Paddles track the predicted interception point in real time. Ollama chooses return direction asynchronously, so a slow model never stalls the rally. Extended thinking is opt-in and applies to the next strategy requests. Both modes save replayable court frames and returned agent traces to MongoDB. In Agent vs Agent, pause to change models, difficulty, or thinking and apply them to the current match.
 
 ### Tetris
 
@@ -49,6 +55,7 @@ During AI vs AI or AI autoplay, pause before editing agent settings. Attempts to
 - `app/games/tic-tac-toe/`, `app/games/2048/` and `app/games/tetris/` — game screens
 - `app/api/` — local model discovery and game-specific move endpoints
 - `lib/tic-tac-toe/`, `lib/2048/` and `lib/tetris/` — rules, move selection and tests
+- `lib/pong/` — fixed-step physics and interception planning
 - `lib/ollama.ts` — server-side Ollama connection and streaming trace capture
 - `lib/persistence/` — MongoDB sessions, events, statistics and save handling
 - `app/history/` — shared history and session review

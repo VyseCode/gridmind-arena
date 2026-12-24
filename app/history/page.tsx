@@ -2,12 +2,12 @@
 
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
-import { ArrowLeft, ArrowRight, BarChart3, Blocks, Database, Grid2X2, Hash, History, Trophy } from 'lucide-react';
+import { ArrowLeft, ArrowRight, BarChart3, Blocks, CircleDot, Database, Grid2X2, Hash, History, Trophy } from 'lucide-react';
 import { LabHeader, Logo } from '@/components/lab-header';
 import type { GameKind, GameSession } from '@/lib/persistence/types';
 
 type ListItem = Omit<GameSession, 'state' | 'initialState' | 'activeSequences'>;
-type Aggregate = { _id: GameKind; sessions: number; completed: number; moves: number; agentMoves: number; bestScore?: number; highestTile?: number; bestLines?: number; xWins: number; oWins: number; draws: number };
+type Aggregate = { _id: GameKind; sessions: number; completed: number; moves: number; agentMoves: number; bestScore?: number; highestTile?: number; bestLines?: number; leftWins: number; rightWins: number; xWins: number; oWins: number; draws: number };
 export default function HistoryPage() {
   const [filter, setFilter] = useState<'all' | GameKind>('all');
   const [page, setPage] = useState(0);
@@ -44,22 +44,23 @@ export default function HistoryPage() {
       </div>
       <div className="history-insights">
         {stats.find(s => s._id === 'tic-tac-toe') && <span>Tic-tac-toe · X wins {stats.find(s => s._id === 'tic-tac-toe')!.xWins} · O wins {stats.find(s => s._id === 'tic-tac-toe')!.oWins} · Draws {stats.find(s => s._id === 'tic-tac-toe')!.draws}</span>}
+        {stats.find(s => s._id === 'pong') && <span>Pong · Left wins {stats.find(s => s._id === 'pong')!.leftWins} · Right wins {stats.find(s => s._id === 'pong')!.rightWins}</span>}
         {stats.find(s => s._id === 'tetris') && <span>Tetris · Most lines {stats.find(s => s._id === 'tetris')!.bestLines ?? 0} · Best score {stats.find(s => s._id === 'tetris')!.bestScore ?? 0}</span>}
         {stats.find(s => s._id === '2048') && <span>2048 · Highest tile {stats.find(s => s._id === '2048')!.highestTile ?? 0}</span>}
       </div>
       <section className="panel history-panel">
         <div className="history-toolbar"><div className="section-title"><span className="section-icon"><Database size={18}/></span><div><h2>Saved sessions</h2><p>Stored in your local database</p></div></div>
           <button className="small-button" onClick={() => setRefresh(v => v+1)}>Refresh</button>
-          <div className="history-filters">{(['all','tic-tac-toe','2048','tetris'] as const).map(f => <button className={filter === f ? 'chosen' : ''} aria-pressed={filter === f} key={f} onClick={() => {setFilter(f); setPage(0);}}>{f === 'all' ? 'All games' : f === '2048' ? '2048' : f === 'tetris' ? 'Tetris' : 'Tic-tac-toe'}</button>)}</div>
+          <div className="history-filters">{(['all','tic-tac-toe','2048','tetris','pong'] as const).map(f => <button className={filter === f ? 'chosen' : ''} aria-pressed={filter === f} key={f} onClick={() => {setFilter(f); setPage(0);}}>{f === 'all' ? 'All games' : f === '2048' ? '2048' : f === 'tetris' ? 'Tetris' : f === 'pong' ? 'Pong' : 'Tic-tac-toe'}</button>)}</div>
         </div>
         {error ? <div className="history-empty"><p>{error}</p><button className="small-button" onClick={() => setRefresh(v => v+1)}>Retry connection</button></div>
           : loading ? <div className="history-empty">Loading sessions…</div>
           : !items.length ? <div className="history-empty"><History size={28}/><h2>No saved sessions yet</h2><p>Make a move in either game to create a session.</p><Link href="/" className="small-button"><ArrowLeft size={15}/> Game library</Link></div>
           : <div className="session-list">{items.map(item => <Link className="session-row" href={'/history/' + item._id} key={item._id}>
-            <span className="section-icon">{item.game === '2048' ? <Hash size={18}/> : item.game === 'tetris' ? <Blocks size={18}/> : <Grid2X2 size={18}/>}</span>
-            <span className="session-info"><strong>{item.game === '2048' ? '2048' : item.game === 'tetris' ? 'Tetris' : 'Tic-tac-toe'}</strong>
-              <small>{new Date(item.createdAt).toLocaleString()} · {'difficulty' in item.config ? item.config.difficulty + ' · ' : ''}{item.stats.moves} {item.game === 'tetris' ? 'pieces' : 'moves'}</small></span>
-            <span className="session-result">{item.game !== 'tic-tac-toe' ? `${item.stats.score ?? 0} pts` : item.stats.outcome ? item.stats.outcome === 'draw' ? 'Draw' : `${item.stats.outcome} wins` : '—'}</span>
+            <span className="section-icon">{item.game === '2048' ? <Hash size={18}/> : item.game === 'tetris' ? <Blocks size={18}/> : item.game === 'pong' ? <CircleDot size={18}/> : <Grid2X2 size={18}/>}</span>
+            <span className="session-info"><strong>{item.game === '2048' ? '2048' : item.game === 'tetris' ? 'Tetris' : item.game === 'pong' ? 'Pong' : 'Tic-tac-toe'}</strong>
+              <small>{new Date(item.createdAt).toLocaleString()} · {'difficulty' in item.config ? item.config.difficulty + ' · ' : ''}{item.stats.moves} {item.game === 'tetris' ? 'pieces' : item.game === 'pong' ? 'court batches' : 'moves'}</small></span>
+            <span className="session-result">{item.game === 'pong' ? `${item.stats.leftScore ?? 0} : ${item.stats.rightScore ?? 0}` : item.game !== 'tic-tac-toe' ? `${item.stats.score ?? 0} pts` : item.stats.outcome ? item.stats.outcome === 'draw' ? 'Draw' : `${item.stats.outcome} wins` : '—'}</span>
             <span className={'session-status status-' + item.status}>{item.status}</span><ArrowRight size={16}/>
           </Link>)}</div>}
         {!error && total > 30 && <div className="pagination"><button className="small-button" disabled={page === 0} onClick={() => setPage(p => p-1)}>Previous</button>
