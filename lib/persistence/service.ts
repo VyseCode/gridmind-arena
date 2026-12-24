@@ -2,7 +2,7 @@ import 'server-only';
 import packageInfo from '../../package.json';
 import { collections } from './mongo';
 import { boardFrom, emptyBoard, result, type Config, type Move } from '../tic-tac-toe/game';
-import { newPong, replayPong, type PongConfig, type PongState } from '../pong/game';
+import { BALL_SPEEDS, newPong, replayPong, type PongConfig, type PongState } from '../pong/game';
 import { newTetris, replayPath, type TetrisState } from '../tetris/game';
 import { slide, validDirections, DIRECTIONS } from '../2048/game';
 import type { GameConfig, GameEvent, GameKind, GameSession, GameState, MoveAction, SessionStats, TicState, TileConfig, TileState, TetrisConfig } from './types';
@@ -23,7 +23,8 @@ function validateConfig(game: GameKind, config: unknown): asserts config is Game
       typeof c.opponentModel !== 'string' || !c.opponentModel || c.opponentModel.length > 200 ||
       !['easy','medium','hard'].includes(String(c.difficulty)) || ![3,5,7,11].includes(Number(c.targetScore)) ||
       (c.extendedThinking !== undefined && typeof c.extendedThinking !== 'boolean') ||
-      (c.pureLlm !== undefined && typeof c.pureLlm !== 'boolean')) throw new StoreError('Invalid Pong configuration');
+      (c.pureLlm !== undefined && typeof c.pureLlm !== 'boolean') ||
+      (c.ballSpeed !== undefined && !BALL_SPEEDS.includes(c.ballSpeed as typeof BALL_SPEEDS[number]))) throw new StoreError('Invalid Pong configuration');
     return;
   }
   if (game === 'tetris') {

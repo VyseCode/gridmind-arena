@@ -1,14 +1,15 @@
-import { FIELD_H, FIELD_W, PADDLE_H, type PongState, type Side } from '@/lib/pong/game';
+import { BALL_SPEEDS, ballSpeedScale, type BallSpeed, FIELD_H, FIELD_W, PADDLE_H, type PongState, type Side } from '@/lib/pong/game';
 import { localModels, ollamaUrl } from '@/lib/ollama';
 
 export async function POST(request: Request) {
-  let body: { state?: PongState; side?: Side; model?: string; extendedThinking?: boolean };
+  let body: { state?: PongState; side?: Side; model?: string; extendedThinking?: boolean; ballSpeed?: BallSpeed };
   try { body = await request.json(); } catch { return Response.json({ error: 'Invalid JSON' }, { status: 400 }); }
   const s = body?.state, side = body?.side;
   if (!s || !side || !['left','right'].includes(side) || typeof body.model !== 'string' || !body.model ||
     !s.ball || ![s.ball.x,s.ball.y,s.ball.vx,s.ball.vy,s.left,s.right,s.tick,s.leftScore,s.rightScore,s.serveTicks].every(Number.isFinite) ||
     s.ball.x < -40 || s.ball.x > FIELD_W+40 || s.ball.y < 0 || s.ball.y > FIELD_H || s.outcome ||
-    (body.extendedThinking !== undefined && typeof body.extendedThinking !== 'boolean')) {
+    (body.extendedThinking !== undefined && typeof body.extendedThinking !== 'boolean') ||
+    (body.ballSpeed !== undefined && !BALL_SPEEDS.includes(body.ballSpeed))) {
     return Response.json({ error: 'Invalid Pong state or model' }, { status: 400 });
   }
   const started = performance.now(), deadline = AbortSignal.timeout(body.extendedThinking ? 120000 : 20000);
@@ -22,7 +23,7 @@ export async function POST(request: Request) {
       model: body.model, stream: false, think: thinking, keep_alive: '10m',
       options: { temperature: 0, num_predict: thinking ? 8192 : 16 },
       format: { type: 'object', properties: { y: { type: 'integer', minimum: low, maximum: high } }, required: ['y'] },
-      prompt: `Pong ${side} paddle. Field 800x480, y increases downward. Ball x=${s.ball.x}, y=${s.ball.y}, vx=${s.ball.vx}, vy=${s.ball.vy}. Paddle center y=${s[side]}. Choose the next paddle center y (${low}-${high}) to intercept the ball. Return only {"y":integer}.`,
+      prompt: `Pong ${side} paddle. Field 800x480, y increases downward. Ball x=${s.ball.x}, y=${s.ball.y}, vx=${s.ball.vx * ballSpeedScale(body.ballSpeed)}, vy=${s.ball.vy * ballSpeedScale(body.ballSpeed)}. Paddle center y=${s[side]}. Choose the next paddle center y (${low}-${high}) to intercept the ball. Return only {"y":integer}.`,
     };
     const generate = () => fetch(ollamaUrl() + '/api/generate', {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, signal, body: JSON.stringify(payload),

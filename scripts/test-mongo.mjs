@@ -69,7 +69,7 @@ try {
   assert.equal(tetris.session.stats.pieces, 1);
   assert.equal(tetris.session.state.seed, 1234);
   assert.ok(await db.collection('sessions').findOne({ _id: ids[2] }));
-  const pongConfig = { mode: 'agents', model: 'test-model', opponentModel: 'test-model', difficulty: 'hard', targetScore: 5, extendedThinking: false };
+  const pongConfig = { mode: 'agents', model: 'test-model', opponentModel: 'test-model', difficulty: 'hard', targetScore: 5, extendedThinking: false, ballSpeed: 'slowest' };
   await post('/api/sessions', { id: ids[3], game: 'pong', seed: 1234, config: pongConfig });
   const court = await post('/api/sessions/' + ids[3] + '/events', {
     kind: 'move', operationId: 'court_' + ids[3], revision: 0, action: { actor: 'engine',
@@ -77,6 +77,7 @@ try {
       pongDecisions: [{ side: 'left', aim: 'top', actor: 'ollama', model: 'test-model', trace }] },
   });
   assert.equal(court.session.state.tick, 60);
+  assert.equal(court.session.state.ball.x, 400 - 7 * 15 * .125);
   assert.equal(court.session.stats.agentMoves, 1);
   assert.ok(await db.collection('sessions').findOne({ _id: ids[3] }));
   console.log('MongoDB session, trace, completion, undo, live settings, 2048, Tetris and Pong checks passed.');
