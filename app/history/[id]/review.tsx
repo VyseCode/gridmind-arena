@@ -110,7 +110,7 @@ export default function SessionReview({ id }: { id: string }) {
             {e.action?.reason && <p>{e.action.reason}</p>}
             {e.action?.decision && <small>{e.action.decision.pressure} · {(e.action.decision.elapsedMs/1000).toFixed(1)}s · depth {e.action.decision.depth}</small>}
             {e.action?.pongDecisions?.map((d, i) => <div className="pong-decision" key={i}>
-              <small>{d.side} agent · {d.aim} · {d.model}</small><p>{d.reason}</p>
+              <small>{d.side} agent · {d.paddleAction ?? d.aim} · {d.model}</small><p>{d.reason}</p>
               <TraceView id={id} sequence={e.sequence} side={d.side}/>
             </div>)}
             {e.action && !e.action.pongRuns && e.action.actor !== 'human' && <TraceView id={id} sequence={e.sequence}/>}

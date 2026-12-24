@@ -22,7 +22,8 @@ function validateConfig(game: GameKind, config: unknown): asserts config is Game
     if (!['human','agents'].includes(String(c.mode)) || typeof c.model !== 'string' || !c.model || c.model.length > 200 ||
       typeof c.opponentModel !== 'string' || !c.opponentModel || c.opponentModel.length > 200 ||
       !['easy','medium','hard'].includes(String(c.difficulty)) || ![3,5,7,11].includes(Number(c.targetScore)) ||
-      (c.extendedThinking !== undefined && typeof c.extendedThinking !== 'boolean')) throw new StoreError('Invalid Pong configuration');
+      (c.extendedThinking !== undefined && typeof c.extendedThinking !== 'boolean') ||
+      (c.pureLlm !== undefined && typeof c.pureLlm !== 'boolean')) throw new StoreError('Invalid Pong configuration');
     return;
   }
   if (game === 'tetris') {
@@ -105,9 +106,10 @@ function applyMove(session: GameSession, action: MoveAction): { state: GameState
     // Agent decisions are independent of frame batches and include both sides in AvA.
     stats.agentMoves = session.stats.agentMoves;
     if (action.pongDecisions) {
-      if (!Array.isArray(action.pongDecisions) || action.pongDecisions.length > 20) throw new StoreError('Invalid Pong decisions');
+      if (!Array.isArray(action.pongDecisions) || action.pongDecisions.length > 40) throw new StoreError('Invalid Pong decisions');
       for (const d of action.pongDecisions) {
-        if (!['left','right'].includes(d.side) || !['top','center','bottom'].includes(d.aim) ||
+        if (!['left','right'].includes(d.side) ||
+          (config.pureLlm ? d.actor !== 'ollama' || !['up','down','hold'].includes(d.paddleAction ?? '') : !['top','center','bottom'].includes(d.aim ?? '')) ||
           !['ollama','engine'].includes(d.actor) || typeof d.model !== 'string' || d.model.length > 200 ||
           (d.trace && JSON.stringify(d.trace).length > 4_000_000)) throw new StoreError('Invalid Pong decision');
         stats.agentMoves++;

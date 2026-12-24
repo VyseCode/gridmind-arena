@@ -1,10 +1,12 @@
 export const FIELD_W = 800, FIELD_H = 480, PADDLE_H = 84, PADDLE_W = 12, PADDLE_X = 28, BALL_R = 6;
 export type Side = 'left' | 'right';
 export type Aim = 'top' | 'center' | 'bottom';
+export type PaddleAction = 'up' | 'down' | 'hold';
+export const ACTION_TICKS = 12;
 export type PongDifficulty = 'easy' | 'medium' | 'hard';
 export type PongConfig = {
   mode: 'human' | 'agents'; model: string; opponentModel: string; difficulty: PongDifficulty;
-  extendedThinking?: boolean; targetScore: number;
+  extendedThinking?: boolean; pureLlm?: boolean; targetScore: number;
 };
 export type PongState = {
   seed: number; tick: number; left: number; right: number; ball: { x: number; y: number; vx: number; vy: number };
@@ -95,4 +97,9 @@ export function appendRun(runs: PongRun[], left: number, right: number) {
   const last = runs.at(-1);
   if (last && last.left === left && last.right === right && last.ticks < 600) last.ticks++;
   else runs.push({ left, right, ticks: 1 });
+}
+
+// Direct paddle input only. No trajectory prediction is used in pure LLM mode.
+export function directTarget(state: PongState, side: Side, action: PaddleAction): number {
+  return action === 'up' ? 0 : action === 'down' ? FIELD_H : state[side];
 }

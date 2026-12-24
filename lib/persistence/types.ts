@@ -1,4 +1,4 @@
-import type { Aim, PongConfig, PongRun, PongState, Side } from '../pong/game';
+import type { Aim, PaddleAction, PongConfig, PongRun, PongState, Side } from '../pong/game';
 import type { Board, Config, Mark } from '../tic-tac-toe/game';
 import type { TetrisAction, TetrisState } from '../tetris/game';
 import type { Direction } from '../2048/game';
@@ -13,7 +13,7 @@ export type TetrisConfig = { mode: 'manual' | 'agent'; model: string; extendedTh
 export type GameConfig = Config | TileConfig | TetrisConfig | PongConfig;
 // Preserve the complete payload returned by Ollama, including its thinking field when present.
 export type ModelTrace = { request: Record<string, unknown>; response: Record<string, unknown> };
-export type PongDecision = { side: Side; aim: Aim; actor: 'ollama' | 'engine'; model: string; reason?: string; trace?: ModelTrace; decision?: DecisionReport };
+export type PongDecision = { side: Side; aim?: Aim; paddleAction?: PaddleAction; actor: 'ollama' | 'engine'; model: string; reason?: string; trace?: ModelTrace; decision?: DecisionReport };
 export type MoveAction = {
   actor: 'human' | 'ollama' | 'engine';
   pongRuns?: PongRun[]; pongDecisions?: PongDecision[]; index?: number; mark?: Mark; direction?: Direction; path?: TetrisAction[]; reason?: string; reasonSource?: 'model' | 'rules';
