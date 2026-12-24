@@ -1,6 +1,6 @@
 # Gridmind Arena
 
-Gridmind Arena v0.8.0 is a local-first Next.js game lab for human and Ollama-powered play.
+Gridmind Arena v0.8.1 is a local-first Next.js game lab for human and Ollama-powered play.
 
 ## Run locally
 
@@ -23,7 +23,7 @@ Open [Tic-tac-toe](/games/tic-tac-toe) from the game library. Play against an ag
 
 Open [Minesweeper](/games/minesweeper) for Player or Agent play. Choose Beginner, Intermediate or Expert. Click to reveal, right-click to flag, and click a revealed number to chord. Touch users can switch between Reveal and Flag tools. The first reveal and its neighbors are mine-free.
 
-The agent receives only visible clues and flags. A bounded deduction solver identifies safe squares and mines, estimates risk when a guess is needed, and lets Ollama choose among the best candidates. Extended thinking is optional. Some boards require guesses. Pause, step, or change agent settings while paused. Moves, risk estimates and returned model traces are saved to MongoDB.
+The agent receives only visible clues and flags. A bounded deduction solver identifies safe squares and mines, estimates risk when a guess is needed, and lets Ollama choose among the best candidates. Extended thinking is optional. Some boards require guesses. Turn on **Pure LLM** in Agent setup to send the visible grid directly to Ollama without solver suggestions or risk rankings. Invalid responses pause play instead of using a solver fallback. Pause, step, or change agent settings while paused. Moves, risk estimates and returned model traces are saved to MongoDB.
 
 ### Chess
 

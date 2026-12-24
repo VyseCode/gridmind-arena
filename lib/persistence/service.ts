@@ -23,7 +23,8 @@ function validateConfig(game: GameKind, config: unknown): asserts config is Game
   if (game === 'minesweeper') {
     if (!['human','agent'].includes(String(c.mode)) || !['beginner','intermediate','expert'].includes(String(c.difficulty)) ||
       typeof c.model !== 'string' || !c.model || c.model.length > 200 ||
-      (c.extendedThinking !== undefined && typeof c.extendedThinking !== 'boolean')) throw new StoreError('Invalid Minesweeper configuration');
+      (c.extendedThinking !== undefined && typeof c.extendedThinking !== 'boolean') ||
+      (c.pureLlm !== undefined && typeof c.pureLlm !== 'boolean')) throw new StoreError('Invalid Minesweeper configuration');
     return;
   }
   if (game === 'chess') {

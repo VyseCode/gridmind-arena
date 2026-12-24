@@ -1,5 +1,5 @@
 export type MineDifficulty = 'beginner' | 'intermediate' | 'expert';
-export type MinesConfig = { mode: 'human' | 'agent'; difficulty: MineDifficulty; model: string; extendedThinking?: boolean; playbackDelayMs?: number };
+export type MinesConfig = { mode: 'human' | 'agent'; difficulty: MineDifficulty; model: string; extendedThinking?: boolean; pureLlm?: boolean; playbackDelayMs?: number };
 export const PRESETS: Record<MineDifficulty, { rows: number; cols: number; mines: number }> = {
   beginner: { rows: 9, cols: 9, mines: 10 }, intermediate: { rows: 16, cols: 16, mines: 40 }, expert: { rows: 16, cols: 30, mines: 99 },
 };
@@ -74,4 +74,15 @@ export function applyMineAction(state: MinesState, action: MineAction): MinesSta
     next.outcome = 'won'; next.cells = next.cells.map((v,n) => mines.has(n) ? FLAG : v); next.flags = next.mineCount;
   }
   return next;
+}
+
+// Validate an agent's action using visible information only.
+export function validVisibleAction(view: MineObservation, action: MineAction): boolean {
+  if (!action || view.outcome || !Number.isInteger(action.index) || action.index < 0 || action.index >= view.cells.length) return false;
+  const cell = view.cells[action.index];
+  if (action.type === 'reveal') return cell === HIDDEN;
+  if (action.type === 'flag') return cell === HIDDEN || cell === FLAG;
+  if (action.type !== 'chord' || !view.started || cell <= 0) return false;
+  const adjacent = neighbors(action.index,view.rows,view.cols);
+  return adjacent.filter(i => view.cells[i] === FLAG).length === cell && adjacent.some(i => view.cells[i] === HIDDEN);
 }
