@@ -109,7 +109,7 @@ function applyMove(session: GameSession, action: MoveAction): { state: GameState
       if (!Array.isArray(action.pongDecisions) || action.pongDecisions.length > 40) throw new StoreError('Invalid Pong decisions');
       for (const d of action.pongDecisions) {
         if (!['left','right'].includes(d.side) ||
-          (config.pureLlm ? d.actor !== 'ollama' || !['up','down','hold'].includes(d.paddleAction ?? '') : !['top','center','bottom'].includes(d.aim ?? '')) ||
+          (config.pureLlm ? d.actor !== 'ollama' || !(Number.isInteger(d.paddleY) && d.paddleY! >= 42 && d.paddleY! <= 438) && !['up','down','hold'].includes(d.paddleAction ?? '') : !['top','center','bottom'].includes(d.aim ?? '')) ||
           !['ollama','engine'].includes(d.actor) || typeof d.model !== 'string' || d.model.length > 200 ||
           (d.trace && JSON.stringify(d.trace).length > 4_000_000)) throw new StoreError('Invalid Pong decision');
         stats.agentMoves++;

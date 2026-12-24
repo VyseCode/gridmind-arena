@@ -103,3 +103,7 @@ export function appendRun(runs: PongRun[], left: number, right: number) {
 export function directTarget(state: PongState, side: Side, action: PaddleAction): number {
   return action === 'up' ? 0 : action === 'down' ? FIELD_H : state[side];
 }
+
+export function paddlePosition(y: number): number {
+  return Math.round(clamp(y, PADDLE_H/2, FIELD_H-PADDLE_H/2));
+}

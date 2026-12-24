@@ -1,5 +1,5 @@
-import { ACTION_TICKS, FIELD_H, FIELD_W, type PaddleAction, type PongState, type Side } from '@/lib/pong/game';
-import { generateWithTrace, localModels } from '@/lib/ollama';
+import { FIELD_H, FIELD_W, PADDLE_H, type PongState, type Side } from '@/lib/pong/game';
+import { localModels, ollamaUrl } from '@/lib/ollama';
 
 export async function POST(request: Request) {
   let body: { state?: PongState; side?: Side; model?: string; extendedThinking?: boolean };
@@ -15,26 +15,34 @@ export async function POST(request: Request) {
   const signal = AbortSignal.any([request.signal,deadline]);
   try {
     const selected = (await localModels(signal)).find(m => m.name === body.model);
-    if (!selected) return Response.json({ error: 'Selected local model is unavailable. Pure LLM play is paused.' }, { status: 503 });
+    if (!selected) return Response.json({ error: 'Selected local model is unavailable.' }, { status: 503 });
     let thinking = body.extendedThinking === true && !!selected.capabilities?.includes('thinking');
-    let payload = { model: body.model, think: thinking, options: { temperature: .1, num_predict: thinking ? 8192 : 100 },
-      format: { type: 'object', properties: { action: { type: 'string', enum: ['up','down','hold'] }, reason: { type: 'string' } }, required: ['action','reason'] },
-      prompt: `You directly control the ${side} paddle in Pong. Choose one action: up, down, or hold. It will be held for ${ACTION_TICKS} physics ticks. There is no automatic tracking. Field 800x480, origin top left, paddle centers at left=${s.left}, right=${s.right}. Ball position (${s.ball.x}, ${s.ball.y}), velocity (${s.ball.vx}, ${s.ball.vy}) per tick. Serve delay ${s.serveTicks} ticks. Score ${s.leftScore}:${s.rightScore}. Choose the action that best returns the ball. Return JSON with action and a short reason.` };
-    let generated = await generateWithTrace(payload,signal);
-    if (generated.status === 400 && thinking && !signal.aborted) {
-      thinking = false; payload = { ...payload, think: false, options: { ...payload.options, num_predict: 100 } };
-      generated = await generateWithTrace(payload,signal);
+    const low = PADDLE_H/2, high = FIELD_H-low;
+    let payload = {
+      model: body.model, stream: false, think: thinking, keep_alive: '10m',
+      options: { temperature: 0, num_predict: thinking ? 8192 : 16 },
+      format: { type: 'object', properties: { y: { type: 'integer', minimum: low, maximum: high } }, required: ['y'] },
+      prompt: `Pong ${side} paddle. Field 800x480, y increases downward. Ball x=${s.ball.x}, y=${s.ball.y}, vx=${s.ball.vx}, vy=${s.ball.vy}. Paddle center y=${s[side]}. Choose the next paddle center y (${low}-${high}) to intercept the ball. Return only {"y":integer}.`,
+    };
+    const generate = () => fetch(ollamaUrl() + '/api/generate', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, signal, body: JSON.stringify(payload),
+    });
+    let response = await generate();
+    if (response.status === 400 && thinking && !signal.aborted) {
+      thinking = false;
+      payload = { ...payload, think: false, options: { temperature: 0, num_predict: 16 } };
+      response = await generate();
     }
-    if (!generated.ok) return Response.json({ error: 'The model did not return an action in time. Pure LLM play is paused.' }, { status: 503 });
-    const output = JSON.parse(String(generated.trace.response.response)) as { action?: PaddleAction; reason?: string };
-    if (!output.action || !['up','down','hold'].includes(output.action)) return Response.json({ error: 'The model returned an invalid paddle action.' }, { status: 502 });
-    return Response.json({ side, paddleAction: output.action, actor: 'ollama', model: body.model,
-      reason: typeof output.reason === 'string' ? output.reason.slice(0,400) : 'Selected a paddle action.',
-      trace: generated.trace, decision: { pressure: 'pong', budgetMs: body.extendedThinking ? 120000 : 20000,
+    if (!response.ok) throw new Error('Model request failed');
+    const data = await response.json() as Record<string, unknown>;
+    const output = JSON.parse(String(data.response)) as { y?: number };
+    if (!Number.isInteger(output.y) || output.y! < low || output.y! > high) throw new Error('Invalid paddle position');
+    return Response.json({ side, paddleY: output.y, actor: 'ollama', model: body.model,
+      trace: { request: payload, response: data }, decision: { pressure: 'pong', budgetMs: body.extendedThinking ? 120000 : 20000,
         elapsedMs: Math.round(performance.now()-started), depth: 0, nodes: 0, timedOut: false,
         modelThinking: thinking, extendedThinking: body.extendedThinking === true } });
   } catch {
     if (request.signal.aborted) return new Response(null, { status: 499 });
-    return Response.json({ error: 'Pure LLM control requires a responding local model. Check Ollama and resume to retry.' }, { status: 503 });
+    return Response.json({ error: 'Model position unavailable. The paddle holds its last target while Ollama retries.' }, { status: 503 });
   }
 }
