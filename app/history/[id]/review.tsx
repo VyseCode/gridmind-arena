@@ -4,6 +4,8 @@ import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { ArrowLeft, BrainCircuit, Database, FileText, RotateCcw, Trophy } from 'lucide-react';
 import { LabHeader } from '@/components/lab-header';
+import { MineGrid } from '@/components/mine-grid';
+import type { MinesState } from '@/lib/minesweeper/game';
 import { ChessReviewBoard } from '@/components/chess-review-board';
 import type { ChessState } from '@/lib/chess/game';
 import { PongField } from '@/components/pong-field';
@@ -18,6 +20,7 @@ async function get(url: string) {
 }
 function BoardView({ session, event }: { session: GameSession; event?: GameEvent }) {
   const state = event?.afterState ?? session.initialState;
+  if (session.game === 'minesweeper') return <MineGrid state={state as MinesState}/>;
   if (session.game === 'chess') return <ChessReviewBoard state={state as ChessState}/>;
   if (session.game === 'pong') return <div className="review-pong"><PongField state={(event?.afterState ?? session.initialState) as PongState}/></div>;
   if (session.game === 'tetris') return <div className="tetris-board review-tetris">
@@ -74,7 +77,7 @@ export default function SessionReview({ id }: { id: string }) {
     <main className="workspace history-workspace">
       <Link href="/history" className="back-link"><ArrowLeft size={15}/> All sessions</Link>
       <div className="page-heading"><div><div className="eyebrow"><span className="eyebrow-line"/> SESSION REVIEW</div>
-        <h1>{session ? session.game === '2048' ? '2048 review' : session.game === 'tetris' ? 'Tetris review' : session.game === 'pong' ? 'Pong review' : session.game === 'chess' ? 'Chess review' : 'Tic-tac-toe review' : 'Session review'}<span className="heading-dot">.</span></h1>
+        <h1>{session ? session.game === '2048' ? '2048 review' : session.game === 'tetris' ? 'Tetris review' : session.game === 'pong' ? 'Pong review' : session.game === 'chess' ? 'Chess review' : session.game === 'minesweeper' ? 'Minesweeper review' : 'Tic-tac-toe review' : 'Session review'}<span className="heading-dot">.</span></h1>
         <p>{session ? `${new Date(session.createdAt).toLocaleString()} · ${session.status}${'difficulty' in session.config ? ' · ' + session.config.difficulty : ''}` : 'Review a saved game and its decisions.'}</p></div></div>
       {error ? <div className="panel history-empty">{error}<button className="small-button" onClick={() => {setError(''); setRefresh(v => v+1);}}>Retry</button></div> : !session ? <div className="panel history-empty">Loading session…</div> : <>
         <div className="history-stats">
@@ -87,6 +90,7 @@ export default function SessionReview({ id }: { id: string }) {
           <BoardView session={session} event={current}/>
           <div className="review-buttons"><button className="small-button" onClick={() => setSelected(null)}>Initial board</button>
             <button className="small-button" disabled={!events.length} onClick={() => setSelected(events[events.length-1].sequence)}>Latest loaded</button></div>
+          {session.game === 'minesweeper' && <p className="review-note">Revealed {((current?.afterState ?? session.initialState) as MinesState).revealed} · Flags {((current?.afterState ?? session.initialState) as MinesState).flags}</p>}
           {session.game === 'pong' && <p className="review-note">Returns {((current?.afterState ?? session.initialState) as PongState).hits} · Longest rally {((current?.afterState ?? session.initialState) as PongState).longestRally} ticks</p>}
           {session.game === 'tetris' && <p className="review-note">Lines {session.stats.lines ?? 0} · Level {session.stats.level ?? 1}</p>}
           {session.game === '2048' && <p className="review-note">Score {((current?.afterState ?? session.initialState) as TileState).score} · Highest tile {((current?.afterState ?? session.initialState) as TileState).highestTile}</p>}
@@ -102,7 +106,7 @@ export default function SessionReview({ id }: { id: string }) {
           {!events.length && <p className="review-note">No events recorded.</p>}
           {events.map(e => <article key={e.sequence} className={'review-event ' + (selected === e.sequence ? 'event-selected' : '')}>
             <button className="event-select" onClick={() => setSelected(e.sequence)}>
-              <span><strong>#{e.sequence} · {e.kind === 'undo' ? 'Undo' : e.kind === 'settings' ? 'Agent settings changed' : e.kind === 'playback' ? e.paused ? 'Autoplay paused' : 'Autoplay resumed' : (e.action?.pongRuns ? 'Rally frames' : undefined) ?? (e.action?.uci ? e.action.uci : undefined) ?? e.action?.direction ?? (e.action?.path ? 'Piece placement' : `${e.action?.mark} · square ${(e.action?.index ?? 0)+1}`)}</strong>
+              <span><strong>#{e.sequence} · {e.kind === 'undo' ? 'Undo' : e.kind === 'settings' ? 'Agent settings changed' : e.kind === 'playback' ? e.paused ? 'Autoplay paused' : 'Autoplay resumed' : (e.action?.pongRuns ? 'Rally frames' : undefined) ?? (e.action?.uci ? e.action.uci : undefined) ?? (e.action?.mineAction ? e.action.mineAction.type + ' square ' + (e.action.mineAction.index+1) : undefined) ?? e.action?.direction ?? (e.action?.path ? 'Piece placement' : `${e.action?.mark} · square ${(e.action?.index ?? 0)+1}`)}</strong>
                 <small>{e.kind === 'undo' ? `${e.count} move(s) undone` : e.kind === 'settings' ? 'Live configuration update' : e.kind === 'playback' ? 'Playback control' : e.action?.pongRuns ? 'Court simulation' : e.action?.actor === 'human' ? 'Human' : e.action?.actor === 'engine' ? 'Engine fallback' : e.action?.model || 'Ollama'}{e.undone ? ' · Undone' : ''}</small></span>
               {e.kind === 'undo' && <RotateCcw size={15}/>}
             </button>

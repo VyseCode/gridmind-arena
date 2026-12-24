@@ -1,6 +1,6 @@
 # Gridmind Arena
 
-Gridmind Arena v0.7.0 is a local-first Next.js game lab for human and Ollama-powered play.
+Gridmind Arena v0.8.0 is a local-first Next.js game lab for human and Ollama-powered play.
 
 ## Run locally
 
@@ -18,6 +18,12 @@ The default Ollama endpoint is `http://127.0.0.1:11434`. Use an address reachabl
 ### Tic-tac-toe
 
 Open [Tic-tac-toe](/games/tic-tac-toe) from the game library. Play against an agent or watch two agents compete. Choose X to move first or O to let the agent open. Easy allows any legal move, Medium prioritizes immediate wins and blocks, and Hard restricts moves to minimax-optimal choices. Matches support undo, restart, agent pause/resume, explanations and database-backed match history.
+
+### Minesweeper
+
+Open [Minesweeper](/games/minesweeper) for Player or Agent play. Choose Beginner, Intermediate or Expert. Click to reveal, right-click to flag, and click a revealed number to chord. Touch users can switch between Reveal and Flag tools. The first reveal and its neighbors are mine-free.
+
+The agent receives only visible clues and flags. A bounded deduction solver identifies safe squares and mines, estimates risk when a guess is needed, and lets Ollama choose among the best candidates. Extended thinking is optional. Some boards require guesses. Pause, step, or change agent settings while paused. Moves, risk estimates and returned model traces are saved to MongoDB.
 
 ### Chess
 
@@ -63,6 +69,7 @@ During AI vs AI or AI autoplay, pause before editing agent settings. Attempts to
 - `lib/tic-tac-toe/`, `lib/2048/` and `lib/tetris/` — rules, move selection and tests
 - `lib/pong/` — fixed-step physics and interception planning
 - `lib/chess/` — chess rules and agent search
+- `lib/minesweeper/` — minefield rules and visible-clue deduction
 - `lib/ollama.ts` — server-side Ollama connection and streaming trace capture
 - `lib/persistence/` — MongoDB sessions, events, statistics and save handling
 - `app/history/` — shared history and session review

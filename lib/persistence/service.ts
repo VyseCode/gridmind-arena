@@ -2,6 +2,7 @@ import 'server-only';
 import packageInfo from '../../package.json';
 import { collections } from './mongo';
 import { boardFrom, emptyBoard, result, type Config, type Move } from '../tic-tac-toe/game';
+import { applyMineAction, newMines, type MinesConfig, type MinesState } from '../minesweeper/game';
 import { newChessState, applyChessMove, type ChessConfig, type ChessState } from '../chess/game';
 import { BALL_SPEEDS, newPong, replayPong, type PongConfig, type PongState } from '../pong/game';
 import { newTetris, replayPath, type TetrisState } from '../tetris/game';
@@ -19,6 +20,12 @@ function validateConfig(game: GameKind, config: unknown): asserts config is Game
   if (!config || typeof config !== 'object') throw new StoreError('Invalid game configuration');
   const c = config as Record<string, unknown>;
   if (c.playbackDelayMs !== undefined && (!Number.isInteger(c.playbackDelayMs) || Number(c.playbackDelayMs) < 100 || Number(c.playbackDelayMs) > 5000)) throw new StoreError('Invalid playback speed');
+  if (game === 'minesweeper') {
+    if (!['human','agent'].includes(String(c.mode)) || !['beginner','intermediate','expert'].includes(String(c.difficulty)) ||
+      typeof c.model !== 'string' || !c.model || c.model.length > 200 ||
+      (c.extendedThinking !== undefined && typeof c.extendedThinking !== 'boolean')) throw new StoreError('Invalid Minesweeper configuration');
+    return;
+  }
   if (game === 'chess') {
     if (!['human','agents'].includes(String(c.mode)) || typeof c.model !== 'string' || !c.model || c.model.length > 200 ||
       typeof c.opponentModel !== 'string' || !c.opponentModel || c.opponentModel.length > 200 ||
@@ -48,6 +55,8 @@ function validateConfig(game: GameKind, config: unknown): asserts config is Game
     !Number.isInteger(c.maxTimeSeconds) || Number(c.maxTimeSeconds) < 10 || Number(c.maxTimeSeconds) > 180) throw new StoreError('Invalid 2048 configuration');
 }
 export function initialStats(game: GameKind, state: GameState): SessionStats {
+  if (game === 'minesweeper') return { moves: 0, humanMoves: 0, agentMoves: 0, decisionTimeMs: 0, timedOutMoves: 0,
+    models: [], revealed: 0, flags: 0, mineCount: (state as MinesState).mineCount, outcome: null };
   if (game === 'pong') return { moves: 0, humanMoves: 0, agentMoves: 0, decisionTimeMs: 0, timedOutMoves: 0, models: [],
     leftScore: 0, rightScore: 0, rallies: 0, longestRally: 0, outcome: null };
   if (game === 'tetris') return { moves: 0, humanMoves: 0, agentMoves: 0, decisionTimeMs: 0, timedOutMoves: 0, models: [], score: 0, peakScore: 0, lines: 0, peakLines: 0, level: 1, pieces: 0, outcome: null };
@@ -55,10 +64,13 @@ export function initialStats(game: GameKind, state: GameState): SessionStats {
     : { moves: 0, humanMoves: 0, agentMoves: 0, decisionTimeMs: 0, timedOutMoves: 0, models: [], outcome: (state as TicState).outcome };
 }
 export async function createSession(id: unknown, game: unknown, config: unknown, board?: unknown, source: 'live' | 'legacy' = 'live', date?: string, seed?: unknown) {
-  if (!validId(id) || (game !== 'tic-tac-toe' && game !== '2048' && game !== 'tetris' && game !== 'pong' && game !== 'chess')) throw new StoreError('Invalid session');
+  if (!validId(id) || (game !== 'tic-tac-toe' && game !== '2048' && game !== 'tetris' && game !== 'pong' && game !== 'chess' && game !== 'minesweeper')) throw new StoreError('Invalid session');
   validateConfig(game, config);
   let state: GameState;
-  if (game === 'chess') state = newChessState();
+  if (game === 'minesweeper') {
+    if (!Number.isInteger(seed) || Number(seed) < 0 || Number(seed) > 0xffffffff) throw new StoreError('Invalid Minesweeper seed');
+    state = newMines(Number(seed), (config as MinesConfig).difficulty);
+  } else if (game === 'chess') state = newChessState();
   else if (game === 'tic-tac-toe') state = { board: emptyBoard(), outcome: null };
   else if (game === 'pong') {
     if (!Number.isInteger(seed) || Number(seed) < 0 || Number(seed) > 0xffffffff) throw new StoreError('Invalid Pong seed');
@@ -105,6 +117,14 @@ function applyMove(session: GameSession, action: MoveAction): { state: GameState
     if (entry) { entry.moves++; entry.decisionTimeMs += action.durationMs; }
     else models.push({ model, moves: 1, decisionTimeMs: action.durationMs });
     stats.models = models;
+  }
+  if (session.game === 'minesweeper') {
+    const config = session.config as MinesConfig;
+    if ((config.mode === 'human') !== (action.actor === 'human') || !action.mineAction) throw new StoreError('Invalid Minesweeper action');
+    const next = applyMineAction(session.state as MinesState, action.mineAction);
+    if (!next) throw new StoreError('Illegal Minesweeper action');
+    Object.assign(stats, { revealed: next.revealed, flags: next.flags, mineCount: next.mineCount, outcome: next.outcome });
+    return { state: next, stats };
   }
   if (session.game === 'chess') {
     const state = session.state as ChessState, config = session.config as ChessConfig;
@@ -204,12 +224,13 @@ export async function mutateSession(id: string, operationId: unknown, revision: 
     if (mutation.kind === 'move') {
       if (session.status !== 'active') throw new StoreError('Game is complete', 409);
       const action = validateAction(mutation.action);
-      if (session.playback === 'paused' && !(session.game === '2048' && action.stepped === true)) throw new StoreError('Resume autoplay before moving', 409);
+      if (session.playback === 'paused' && !((session.game === '2048' || session.game === 'minesweeper') && action.stepped === true)) throw new StoreError('Resume autoplay before moving', 409);
       const applied = applyMove(session, action);
       event = { ...base, kind: 'move', action, afterState: applied.state, afterStats: applied.stats, gain: applied.gain };
     } else if (mutation.kind === 'settings') {
       if (session.playback !== 'paused') throw new StoreError('Pause autoplay before changing settings', 409);
       validateConfig(session.game, mutation.config);
+      if (session.game === 'minesweeper' && (mutation.config as MinesConfig).difficulty !== (session.config as MinesConfig).difficulty) throw new StoreError('Start a new game to change board size', 409);
       if (session.game === 'pong' && (mutation.config as PongConfig).targetScore !== (session.config as PongConfig).targetScore) throw new StoreError('Start a new game to change the winning score', 409);
       if (mutation.config.mode !== session.config.mode) throw new StoreError('Start a new game to change play mode', 409);
       event = { ...base, kind: 'settings', beforeConfig: session.config, afterConfig: mutation.config,
