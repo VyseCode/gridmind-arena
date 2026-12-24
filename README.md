@@ -1,15 +1,17 @@
 # Gridmind Arena
 
-Gridmind Arena v0.3.1 is a local-first Next.js game lab for human and Ollama-powered play.
+Gridmind Arena v0.4.0 is a local-first Next.js game lab for human and Ollama-powered play.
 
 ## Run locally
 
-1. Start Ollama and install a local model.
+1. Start Ollama and install a local model. Start MongoDB locally, or run `docker compose up -d mongodb` if port 27017 is free.
 2. Run `npm install`.
 3. Optionally copy `.env.example` to `.env.local` and set `OLLAMA_BASE_URL`.
 4. Run `npm run dev` and open [http://localhost:3000](http://localhost:3000).
 
-The default endpoint is `http://127.0.0.1:11434`. Use an address reachable by the Next.js server when Ollama runs on another machine or outside a container. The model selector lists installed local models and excludes cloud models.
+MongoDB defaults to `mongodb://127.0.0.1:27017` and database `gridmind_arena`. Set `MONGODB_URI` and `MONGODB_DB` in `.env.local` to change them. Keep the database on a trusted local network.
+
+The default Ollama endpoint is `http://127.0.0.1:11434`. Use an address reachable by the Next.js server when Ollama runs on another machine or outside a container. The model selector lists installed local models and excludes cloud models.
 
 ## Games
 
@@ -21,13 +23,15 @@ Open [Tic-tac-toe](/games/tic-tac-toe) from the game library. Play against an ag
 
 Open [2048](/games/2048) to slide and merge tiles. Use arrow keys, WASD, on-screen controls or swipes. Choose AI autoplay to let an Ollama model play. Pause, step, adjust speed, undo or restart. The agent can choose among legal moves using Easy, Medium or Hard guidance. Hard uses a heuristic lookahead over possible tile spawns. Continue playing after reaching 2048 until no moves remain.
 
-Choose **Adaptive** or **Classic** under Decision strategy in 2048 AI autoplay. Classic restores the v0.2.0 policy, using the original shallow heuristic, a fixed 120-second timeout and disabled model thinking. Adaptive remains the default.
+Choose **Adaptive** or **Classic** under Decision strategy in 2048 AI autoplay. Classic restores the v0.2.0 policy, using the original shallow heuristic, a fixed 120-second timeout. Model thinking is captured when supported in both strategies. Adaptive remains the default.
 
 The adaptive 2048 agent has an adjustable maximum move time from 10 to 180 seconds. The decision monitor classifies the board as calm, elevated or critical using empty cells, legal directions and the risk of a terminal tile spawn. Calm and elevated boards receive 25% and 55% of the configured time, while critical boards can use the full budget.
 
-The server runs a time-bounded, iterative lookahead over possible tile spawns. Hard mode searches up to 2, 4 or 10 moves according to pressure, retaining only completed search depths. Critical positions also enable Ollama thinking when the selected model advertises support. Search and model generation share the time budget. On timeout or model failure, the best completed search result is used and labeled as an engine fallback. The move log records elapsed time, pressure and completed depth. This is heuristic search, so it cannot guarantee a globally optimal 2048 solution.
+The server runs a time-bounded, iterative lookahead over possible tile spawns. Hard mode searches up to 2, 4 or 10 moves according to pressure, retaining only completed search depths. Ollama thinking is captured when the selected model advertises support. Search and model generation share the time budget. On timeout or model failure, the best completed search result is used and labeled as an engine fallback. The move log records elapsed time, pressure and completed depth. This is heuristic search, so it cannot guarantee a globally optimal 2048 solution.
 
-Both games show short agent explanations and label rules-based explanations or engine fallbacks when Ollama is unavailable or returns an invalid move. The 2048 best score and completed Tic-tac-toe matches are stored in the browser.
+Both games show short agent explanations and label rules-based explanations or engine fallbacks when Ollama is unavailable or returns an invalid move. Sessions and moves for both games are stored in MongoDB. The shared **History** screen shows session statistics, board replays, undo events, model breakdowns and expandable model traces. Browser-only Tic-tac-toe matches are imported when that game is opened. Existing browser records remain as a backup.
+
+Ollama traces include the request, returned response, available thinking text and response metadata. Thinking is enabled for models that advertise support. Interrupted streams retain the text received before the interruption. Models may omit thinking or stop at their token/time limits, so unavailable text cannot be recovered. Engine fallbacks are labeled. A move is displayed only after its database write succeeds; a failed save can be retried.
 
 ## Project layout
 
@@ -35,7 +39,9 @@ Both games show short agent explanations and label rules-based explanations or e
 - `app/games/tic-tac-toe/` and `app/games/2048/` — game screens
 - `app/api/` — local model discovery and game-specific move endpoints
 - `lib/tic-tac-toe/` and `lib/2048/` — rules, move selection and tests
-- `lib/ollama.ts` — server-side Ollama connection
+- `lib/ollama.ts` — server-side Ollama connection and streaming trace capture
+- `lib/persistence/` — MongoDB sessions, events, statistics and save handling
+- `app/history/` — shared history and session review
 - `components/` — shared navigation and branding
 
 ## Checks
@@ -46,3 +52,14 @@ npm run lint
 npx tsc --noEmit
 npm run build
 ```
+
+### MongoDB integration check
+
+Run the app against a dedicated verification database, then run the smoke test in another shell.
+
+```bash
+MONGODB_DB=gridmind_verify_local npm run start -- --port 3002
+GRIDMIND_TEST_DB=gridmind_verify_local GRIDMIND_TEST_URL=http://127.0.0.1:3002 npm run test:db
+```
+
+The test deletes only the sessions and events it creates. Build first with `npm run build`. If using a non-default MongoDB URI, set `MONGODB_URI` for both commands.

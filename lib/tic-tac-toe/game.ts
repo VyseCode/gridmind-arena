@@ -2,7 +2,7 @@ export type Mark = 'X' | 'O';
 export type Board = (Mark | null)[];
 export type Difficulty = 'easy' | 'medium' | 'hard';
 export type Mode = 'human' | 'agents';
-export type Move = { index: number; mark: Mark; actor: 'human' | 'ollama' | 'engine'; reason?: string; reasonSource?: 'model' | 'rules'; model?: string };
+export type Move = { index: number; mark: Mark; actor: 'human' | 'ollama' | 'engine'; reason?: string; reasonSource?: 'model' | 'rules'; model?: string; durationMs?: number; trace?: import('../persistence/types').ModelTrace };
 export type Config = { mode: Mode; difficulty: Difficulty; model: string; opponentModel: string; humanMark?: Mark };
 export type Match = { id: string; date: string; config: Config; moves: Move[]; result: Mark | 'draw' };
 
