@@ -1,6 +1,6 @@
 # Gridmind Arena
 
-Gridmind Arena v0.4.0 is a local-first Next.js game lab for human and Ollama-powered play.
+Gridmind Arena v0.4.1 is a local-first Next.js game lab for human and Ollama-powered play.
 
 ## Run locally
 
@@ -17,21 +17,21 @@ The default Ollama endpoint is `http://127.0.0.1:11434`. Use an address reachabl
 
 ### Tic-tac-toe
 
-Open [Tic-tac-toe](/games/tic-tac-toe) from the game library. Play against an agent or watch two agents compete. Choose X to move first or O to let the agent open. Easy allows any legal move, Medium prioritizes immediate wins and blocks, and Hard restricts moves to minimax-optimal choices. Matches support undo, restart, agent pause/resume, explanations and browser-local match history.
+Open [Tic-tac-toe](/games/tic-tac-toe) from the game library. Play against an agent or watch two agents compete. Choose X to move first or O to let the agent open. Easy allows any legal move, Medium prioritizes immediate wins and blocks, and Hard restricts moves to minimax-optimal choices. Matches support undo, restart, agent pause/resume, explanations and database-backed match history.
 
 ### 2048
 
 Open [2048](/games/2048) to slide and merge tiles. Use arrow keys, WASD, on-screen controls or swipes. Choose AI autoplay to let an Ollama model play. Pause, step, adjust speed, undo or restart. The agent can choose among legal moves using Easy, Medium or Hard guidance. Hard uses a heuristic lookahead over possible tile spawns. Continue playing after reaching 2048 until no moves remain.
 
-Choose **Adaptive** or **Classic** under Decision strategy in 2048 AI autoplay. Classic restores the v0.2.0 policy, using the original shallow heuristic, a fixed 120-second timeout. Model thinking is captured when supported in both strategies. Adaptive remains the default.
+Choose **Adaptive** or **Classic** under Decision strategy in 2048 AI autoplay. Classic restores the v0.2.0 policy, using the original shallow heuristic, a fixed 120-second timeout. Extended thinking is optional in both strategies. Adaptive remains the default.
 
-The adaptive 2048 agent has an adjustable maximum move time from 10 to 180 seconds. The decision monitor classifies the board as calm, elevated or critical using empty cells, legal directions and the risk of a terminal tile spawn. Calm and elevated boards receive 25% and 55% of the configured time, while critical boards can use the full budget.
+With Extended thinking enabled, the adaptive 2048 agent has an adjustable maximum move time from 10 to 180 seconds. The decision monitor classifies the board as calm, elevated or critical using empty cells, legal directions and the risk of a terminal tile spawn. Calm and elevated boards receive 25% and 55% of the configured time, while critical boards can use the full budget.
 
-The server runs a time-bounded, iterative lookahead over possible tile spawns. Hard mode searches up to 2, 4 or 10 moves according to pressure, retaining only completed search depths. Ollama thinking is captured when the selected model advertises support. Search and model generation share the time budget. On timeout or model failure, the best completed search result is used and labeled as an engine fallback. The move log records elapsed time, pressure and completed depth. This is heuristic search, so it cannot guarantee a globally optimal 2048 solution.
+The server runs a time-bounded, iterative lookahead over possible tile spawns. Hard mode searches up to 2, 4 or 10 moves according to pressure, retaining only completed search depths. With Extended thinking enabled, Ollama thinking is captured when the selected model advertises support. Search and model generation share the time budget. On timeout or model failure, the best completed search result is used and labeled as an engine fallback. The move log records elapsed time, pressure and completed depth. This is heuristic search, so it cannot guarantee a globally optimal 2048 solution.
 
 Both games show short agent explanations and label rules-based explanations or engine fallbacks when Ollama is unavailable or returns an invalid move. Sessions and moves for both games are stored in MongoDB. The shared **History** screen shows session statistics, board replays, undo events, model breakdowns and expandable model traces. Browser-only Tic-tac-toe matches are imported when that game is opened. Existing browser records remain as a backup.
 
-Ollama traces include the request, returned response, available thinking text and response metadata. Thinking is enabled for models that advertise support. Interrupted streams retain the text received before the interruption. Models may omit thinking or stop at their token/time limits, so unavailable text cannot be recovered. Engine fallbacks are labeled. A move is displayed only after its database write succeeds; a failed save can be retried.
+Ollama traces include the request, returned response, available thinking text and response metadata. Extended thinking is off by default for both games. Enable it in match setup and start a new match to allow longer Ollama reasoning on supported models. Tic-tac-toe applies the setting to both agents. With it off, models return short move explanations and 2048 uses shallow search with a fixed timeout. With it on, adaptive 2048 uses the deeper, risk-based search and time budget. Classic keeps its shallow search. Interrupted streams retain the text received before the interruption. Models may omit thinking or stop at their token/time limits, so unavailable text cannot be recovered. Engine fallbacks are labeled. A move is displayed only after its database write succeeds; a failed save can be retried.
 
 ## Project layout
 

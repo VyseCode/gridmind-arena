@@ -9,6 +9,7 @@ export type DecisionReport = {
   nodes: number;
   timedOut: boolean;
   modelThinking: boolean;
+  extendedThinking?: boolean;
 };
 export type AgentStrategy = 'adaptive' | 'classic';
 export const DEFAULT_MAX_SECONDS = 60;

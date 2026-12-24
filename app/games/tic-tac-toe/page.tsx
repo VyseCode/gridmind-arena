@@ -7,11 +7,12 @@ import {
   Shield, Sparkles, Swords, Undo2, UserRound, X, Zap, MessageSquareText
 } from 'lucide-react';
 import { usePersistentSession } from '@/lib/persistence/use-session';
+import { ThinkingToggle } from '@/components/thinking-toggle';
 import { SaveStatus } from '@/components/save-status';
 import { LabHeader, Logo } from '@/components/lab-header';
 import { boardFrom, result, winningLine, type Config, type Difficulty, type Mark, type Move } from '@/lib/tic-tac-toe/game';
 
-const initialConfig: Config = { mode: 'human', difficulty: 'hard', model: 'gemma4:e2b', opponentModel: 'qwen3.5:4b', humanMark: 'X' };
+const initialConfig: Config = { mode: 'human', difficulty: 'hard', model: 'gemma4:e2b', opponentModel: 'qwen3.5:4b', humanMark: 'X', extendedThinking: false };
 const difficultyLabels: Record<Difficulty, string> = { easy: 'Easy', medium: 'Medium', hard: 'Hard' };
 
 function MarkIcon({ mark, size = 28 }: { mark: Mark; size?: number }) {
@@ -100,7 +101,7 @@ export default function Arena() {
       try {
         const response = await fetch('/api/tic-tac-toe/move', {
           method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: controller.signal,
-          body: JSON.stringify({ board: boardFrom(moves), mark: turn, difficulty: config.difficulty,
+          body: JSON.stringify({ board: boardFrom(moves), mark: turn, difficulty: config.difficulty, extendedThinking: config.extendedThinking ?? false,
             model: turn === 'O' && config.mode === 'agents' ? config.opponentModel : config.model }),
         });
         if (!response.ok) throw new Error('Could not obtain an agent move.');
@@ -144,7 +145,7 @@ export default function Arena() {
   const xName = config.mode === 'human' ? humanMark === 'X' ? 'You' : 'Ollama agent' : 'Agent X';
   const oName = config.mode === 'human' ? humanMark === 'O' ? 'You' : 'Ollama agent' : 'Agent O';
   const turnText = outcome ? outcome === 'draw' ? 'Match drawn' : (outcome === 'X' ? xName : oName) === 'You' ? 'You win' : (outcome === 'X' ? xName : oName) + ' wins'
-    : archived ? 'Archived match' : humanTurn ? 'Your turn' : thinking ? 'Agent thinking' : !running ? 'Paused' : 'Agent turn';
+    : archived ? 'Archived match' : humanTurn ? 'Your turn' : thinking ? config.extendedThinking ? 'Agent thinking' : 'Agent playing' : !running ? 'Paused' : 'Agent turn';
   const dirty = JSON.stringify(config) !== JSON.stringify(draft);
   const updateDraft = <K extends keyof Config>(key: K, value: Config[K]) => setDraft(prev => ({ ...prev, [key]: value }));
 
@@ -230,6 +231,10 @@ export default function Arena() {
                 <div className="difficulty-options">{(['easy','medium','hard'] as Difficulty[]).map(d =>
                   <button key={d} aria-pressed={draft.difficulty === d} className={draft.difficulty === d ? 'chosen' : ''} onClick={() => updateDraft('difficulty',d)}>{d === 'easy' ? <Sparkles size={14}/> : d === 'medium' ? <Activity size={14}/> : <Shield size={14}/>} {difficultyLabels[d]}</button>)}</div>
                 <p className="field-note">{draft.difficulty === 'hard' ? 'Optimal play with minimax-checked moves.' : draft.difficulty === 'medium' ? 'Tactical play with immediate threat checks.' : 'Casual play with room for mistakes.'}</p>
+              </div>
+              <div className="setting-block">
+                <ThinkingToggle enabled={draft.extendedThinking ?? false} onChange={v => updateDraft('extendedThinking', v)}/>
+                <p className="field-note">Applies to all agents in this match.</p>
               </div>
               <div className="setting-block model-block">
                 <div className="field-heading"><Layers3 size={15}/> Local model</div>

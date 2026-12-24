@@ -5,16 +5,16 @@ import { generateWithTrace, localModels } from '@/lib/ollama';
 const guidance: Record<Difficulty, string> = {
   easy: 'Play casually. Pick any legal square that feels reasonable. You may miss threats and opportunities. Do not search ahead.',
   medium: 'Play tactically. Take an immediate win or block an immediate opponent win when required. Otherwise favor the center or a corner. Do not perform exhaustive search.',
-  hard: 'Play optimally. Use minimax reasoning to avoid losses, prefer a forced win, and favor faster wins. The allowed squares have already been checked for optimality.',
+  hard: 'Choose an optimal allowed square. The allowed squares have already been checked by minimax.',
 };
 export async function POST(request: Request) {
-  let body: { board?: Board; mark?: Mark; difficulty?: Difficulty; model?: string };
+  let body: { board?: Board; mark?: Mark; difficulty?: Difficulty; model?: string; extendedThinking?: boolean };
   try { body = await request.json(); } catch { return Response.json({ error: 'Invalid JSON' }, { status: 400 }); }
   if (!body || typeof body !== 'object') return Response.json({ error: 'Invalid JSON body' }, { status: 400 });
-  const { board, mark, difficulty, model } = body;
+  const { board, mark, difficulty, model, extendedThinking = false } = body;
   if (!Array.isArray(board) || board.length !== 9 || !board.every(v => v === null || v === 'X' || v === 'O') ||
       (mark !== 'X' && mark !== 'O') || !['easy','medium','hard'].includes(difficulty ?? '') ||
-      typeof model !== 'string' || !model || result(board)) {
+      typeof model !== 'string' || !model || typeof extendedThinking !== 'boolean' || result(board)) {
     return Response.json({ error: 'Invalid game state or model' }, { status: 400 });
   }
   const x = board.filter(v => v === 'X').length, o = board.filter(v => v === 'O').length;
@@ -33,15 +33,15 @@ export async function POST(request: Request) {
     const diagram = [0,3,6].map(start => board.slice(start, start + 3).map((v,i) => v ?? String(start+i+1)).join(' | ')).join('\n');
     const facts = allowed.map(index => `${index + 1}: ${explainMove(board, mark, index, difficulty!)}`).join('\n');
     let payload = {
-        model, stream: false, think: !!selected.capabilities?.includes('thinking'),
+        model, stream: false, think: extendedThinking && !!selected.capabilities?.includes('thinking'),
         format: { type: 'object', properties: {
           cell: { type: 'integer', enum: allowed.map(i => i+1) },
           reason: { type: 'string', description: 'One short sentence explaining the selected move' },
         }, required: ['cell', 'reason'] },
-        options: { temperature: difficulty === 'easy' ? 0.9 : difficulty === 'medium' ? 0.4 : 0.1, num_predict: selected.capabilities?.includes('thinking') ? 8192 : 100 },
+        options: { temperature: difficulty === 'easy' ? 0.9 : difficulty === 'medium' ? 0.4 : 0.1, num_predict: extendedThinking && selected.capabilities?.includes('thinking') ? 8192 : 100 },
         prompt: `You are playing tic-tac-toe as ${mark}. Cells are numbered 1 to 9 from left to right, top to bottom.\nBoard:\n${diagram}\nDifficulty: ${difficulty}. ${guidance[difficulty!]}\nLegal cells: ${legalMoves(board).map(i => i+1).join(', ')}. Allowed cells: ${allowed.map(i => i+1).join(', ')}.\nVerified facts for allowed cells:\n${facts}\nChoose exactly one allowed cell. In reason, explain your choice in one brief sentence (at most 25 words), using the verified facts. Do not claim a win or immediate block unless the facts say so. Return only JSON with integer cell and string reason.`,
     };
-    const signal = AbortSignal.any([request.signal, AbortSignal.timeout(180000)]);
+    const signal = AbortSignal.any([request.signal, AbortSignal.timeout(extendedThinking ? 180000 : 120000)]);
     let generated = await generateWithTrace(payload, signal);
     if (generated.status === 400 && payload.think) {
       payload = { ...payload, think: false, options: { ...payload.options, num_predict: 100 } };
