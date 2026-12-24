@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { ArrowLeft, BrainCircuit, Database, FileText, RotateCcw, Trophy } from 'lucide-react';
 import { LabHeader } from '@/components/lab-header';
+import { visibleBoard, type TetrisState } from '@/lib/tetris/game';
 import type { GameEvent, GameSession, TileState, ModelTrace } from '@/lib/persistence/types';
 
 async function get(url: string) {
@@ -13,6 +14,9 @@ async function get(url: string) {
 }
 function BoardView({ session, event }: { session: GameSession; event?: GameEvent }) {
   const state = event?.afterState ?? session.initialState;
+  if (session.game === 'tetris') return <div className="tetris-board review-tetris">
+    {visibleBoard(state as TetrisState,true).map((v,i) => <span key={i} className={'tet-cell ' + (v > 0 ? 'tet-color-' + v : v < 0 ? 'tet-ghost tet-color-' + -v : '')}/>)}
+  </div>;
   return <div className={'review-board ' + (session.game === '2048' ? 'review-tiles' : '')}>
     {state.board.map((value, i) => <div key={i} className={'review-cell ' + (typeof value === 'number' ? 'tile tile-value-' + value : value === 'X' ? 'mark-X' : 'mark-O')}>{value || ''}</div>)}
   </div>;
@@ -64,12 +68,12 @@ export default function SessionReview({ id }: { id: string }) {
     <main className="workspace history-workspace">
       <Link href="/history" className="back-link"><ArrowLeft size={15}/> All sessions</Link>
       <div className="page-heading"><div><div className="eyebrow"><span className="eyebrow-line"/> SESSION REVIEW</div>
-        <h1>{session ? session.game === '2048' ? '2048 review' : 'Tic-tac-toe review' : 'Session review'}<span className="heading-dot">.</span></h1>
-        <p>{session ? `${new Date(session.createdAt).toLocaleString()} · ${session.status} · ${session.config.difficulty}` : 'Review a saved game and its decisions.'}</p></div></div>
+        <h1>{session ? session.game === '2048' ? '2048 review' : session.game === 'tetris' ? 'Tetris review' : 'Tic-tac-toe review' : 'Session review'}<span className="heading-dot">.</span></h1>
+        <p>{session ? `${new Date(session.createdAt).toLocaleString()} · ${session.status}${'difficulty' in session.config ? ' · ' + session.config.difficulty : ''}` : 'Review a saved game and its decisions.'}</p></div></div>
       {error ? <div className="panel history-empty">{error}<button className="small-button" onClick={() => {setError(''); setRefresh(v => v+1);}}>Retry</button></div> : !session ? <div className="panel history-empty">Loading session…</div> : <>
         <div className="history-stats">
           {[['Moves',session.stats.moves],['Agent moves',session.stats.agentMoves],['Human moves',session.stats.humanMoves],
-            [session.game === '2048' ? 'Score' : 'Result', session.game === '2048' ? session.stats.score ?? 0 : session.stats.outcome ?? 'In progress']].map(([label,value]) =>
+            [session.game !== 'tic-tac-toe' ? 'Score' : 'Result', session.game !== 'tic-tac-toe' ? session.stats.score ?? 0 : session.stats.outcome ?? 'In progress']].map(([label,value]) =>
             <div className="panel history-stat" key={label}><Trophy size={17}/><span><small>{label}</small><strong>{value}</strong></span></div>)}
         </div>
         <div className="review-layout"><section className="panel review-preview">
@@ -77,6 +81,7 @@ export default function SessionReview({ id }: { id: string }) {
           <BoardView session={session} event={current}/>
           <div className="review-buttons"><button className="small-button" onClick={() => setSelected(null)}>Initial board</button>
             <button className="small-button" disabled={!events.length} onClick={() => setSelected(events[events.length-1].sequence)}>Latest loaded</button></div>
+          {session.game === 'tetris' && <p className="review-note">Lines {session.stats.lines ?? 0} · Level {session.stats.level ?? 1}</p>}
           {session.game === '2048' && <p className="review-note">Score {((current?.afterState ?? session.initialState) as TileState).score} · Highest tile {((current?.afterState ?? session.initialState) as TileState).highestTile}</p>}
           {session.stats.agentMoves > 0 && <p className="review-note">Average agent time · {(average/1000).toFixed(2)}s · {session.stats.timedOutMoves ?? 0} timeouts</p>}
           <details className="trace-view"><summary><FileText size={15}/> Session metadata</summary>
@@ -90,10 +95,11 @@ export default function SessionReview({ id }: { id: string }) {
           {!events.length && <p className="review-note">No events recorded.</p>}
           {events.map(e => <article key={e.sequence} className={'review-event ' + (selected === e.sequence ? 'event-selected' : '')}>
             <button className="event-select" onClick={() => setSelected(e.sequence)}>
-              <span><strong>#{e.sequence} · {e.kind === 'undo' ? 'Undo' : e.action?.direction ?? `${e.action?.mark} · square ${(e.action?.index ?? 0)+1}`}</strong>
+              <span><strong>#{e.sequence} · {e.kind === 'undo' ? 'Undo' : e.action?.direction ?? (e.action?.path ? 'Piece placement' : `${e.action?.mark} · square ${(e.action?.index ?? 0)+1}`)}</strong>
                 <small>{e.kind === 'undo' ? `${e.count} move(s) undone` : e.action?.actor === 'human' ? 'Human' : e.action?.actor === 'engine' ? 'Engine fallback' : e.action?.model || 'Ollama'}{e.undone ? ' · Undone' : ''}</small></span>
               {e.kind === 'undo' && <RotateCcw size={15}/>}
             </button>
+            {e.action?.path && <small>{e.action.path.join(' → ')}</small>}
             {e.action?.reason && <p>{e.action.reason}</p>}
             {e.action?.decision && <small>{e.action.decision.pressure} · {(e.action.decision.elapsedMs/1000).toFixed(1)}s · depth {e.action.decision.depth}</small>}
             {e.action && e.action.actor !== 'human' && <TraceView id={id} sequence={e.sequence}/>}

@@ -2,8 +2,9 @@ import 'server-only';
 import packageInfo from '../../package.json';
 import { collections } from './mongo';
 import { boardFrom, emptyBoard, result, type Config, type Move } from '../tic-tac-toe/game';
+import { newTetris, replayPath, type TetrisState } from '../tetris/game';
 import { slide, validDirections, DIRECTIONS } from '../2048/game';
-import type { GameConfig, GameEvent, GameKind, GameSession, GameState, MoveAction, SessionStats, TicState, TileConfig, TileState } from './types';
+import type { GameConfig, GameEvent, GameKind, GameSession, GameState, MoveAction, SessionStats, TicState, TileConfig, TileState, TetrisConfig } from './types';
 
 export class StoreError extends Error {
   constructor(message: string, public status = 400) { super(message); }
@@ -15,6 +16,10 @@ function validTileBoard(board: unknown): board is number[] {
 function validateConfig(game: GameKind, config: unknown): asserts config is GameConfig {
   if (!config || typeof config !== 'object') throw new StoreError('Invalid game configuration');
   const c = config as Record<string, unknown>;
+  if (game === 'tetris') {
+    if (!['manual','agent'].includes(String(c.mode)) || typeof c.model !== 'string' || !c.model || c.model.length > 200 || (c.extendedThinking !== undefined && typeof c.extendedThinking !== 'boolean')) throw new StoreError('Invalid Tetris configuration');
+    return;
+  }
   if ((c.extendedThinking !== undefined && typeof c.extendedThinking !== 'boolean') || !['easy','medium','hard'].includes(String(c.difficulty)) || typeof c.model !== 'string' || !c.model || c.model.length > 200) throw new StoreError('Invalid game configuration');
   if (game === 'tic-tac-toe') {
     if (!['human','agents'].includes(String(c.mode)) || typeof c.opponentModel !== 'string' || c.opponentModel.length > 200 ||
@@ -23,15 +28,19 @@ function validateConfig(game: GameKind, config: unknown): asserts config is Game
     !Number.isInteger(c.maxTimeSeconds) || Number(c.maxTimeSeconds) < 10 || Number(c.maxTimeSeconds) > 180) throw new StoreError('Invalid 2048 configuration');
 }
 export function initialStats(game: GameKind, state: GameState): SessionStats {
+  if (game === 'tetris') return { moves: 0, humanMoves: 0, agentMoves: 0, decisionTimeMs: 0, timedOutMoves: 0, models: [], score: 0, peakScore: 0, lines: 0, peakLines: 0, level: 1, pieces: 0, outcome: null };
   return game === '2048' ? { moves: 0, humanMoves: 0, agentMoves: 0, decisionTimeMs: 0, timedOutMoves: 0, models: [], score: 0, peakScore: 0, peakTile: (state as TileState).highestTile, highestTile: (state as TileState).highestTile, outcome: (state as TileState).outcome }
     : { moves: 0, humanMoves: 0, agentMoves: 0, decisionTimeMs: 0, timedOutMoves: 0, models: [], outcome: (state as TicState).outcome };
 }
-export async function createSession(id: unknown, game: unknown, config: unknown, board?: unknown, source: 'live' | 'legacy' = 'live', date?: string) {
-  if (!validId(id) || (game !== 'tic-tac-toe' && game !== '2048')) throw new StoreError('Invalid session');
+export async function createSession(id: unknown, game: unknown, config: unknown, board?: unknown, source: 'live' | 'legacy' = 'live', date?: string, seed?: unknown) {
+  if (!validId(id) || (game !== 'tic-tac-toe' && game !== '2048' && game !== 'tetris')) throw new StoreError('Invalid session');
   validateConfig(game, config);
   let state: GameState;
   if (game === 'tic-tac-toe') state = { board: emptyBoard(), outcome: null };
-  else {
+  else if (game === 'tetris') {
+    if (!Number.isInteger(seed) || Number(seed) < 0 || Number(seed) > 0xffffffff) throw new StoreError('Invalid Tetris seed');
+    state = newTetris(Number(seed));
+  } else {
     if (!validTileBoard(board) || board.filter(Boolean).length !== 2 || !board.every(v => v === 0 || v === 2 || v === 4)) throw new StoreError('Invalid starting board');
     state = { board, score: 0, highestTile: Math.max(...board), outcome: null };
   }
@@ -81,6 +90,16 @@ function applyMove(session: GameSession, action: MoveAction): { state: GameState
     action.mark = mark;
     const outcome = result(board); stats.outcome = outcome;
     return { state: { board, outcome }, stats };
+  }
+  if (session.game === 'tetris') {
+    const config = session.config as TetrisConfig;
+    if ((config.mode === 'manual') !== (action.actor === 'human') || !action.path) throw new StoreError('Invalid Tetris placement');
+    const next = replayPath(session.state as TetrisState, action.path);
+    if (!next) throw new StoreError('Illegal Tetris placement');
+    const before = session.state as TetrisState;
+    Object.assign(stats, { score: next.score, peakScore: Math.max(stats.peakScore ?? 0, next.score),
+      lines: next.lines, peakLines: Math.max(stats.peakLines ?? 0, next.lines), level: next.level, pieces: next.pieces, outcome: next.outcome });
+    return { state: next, stats, gain: next.score - before.score };
   }
   const state = session.state as TileState, config = session.config as TileConfig;
   if ((config.mode === 'manual') !== (action.actor === 'human') || !action.direction || !DIRECTIONS.includes(action.direction)) throw new StoreError('Illegal 2048 move');

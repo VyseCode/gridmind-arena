@@ -1,24 +1,26 @@
 import type { Board, Config, Mark } from '../tic-tac-toe/game';
+import type { TetrisAction, TetrisState } from '../tetris/game';
 import type { Direction } from '../2048/game';
 import type { DecisionReport } from '../2048/planning';
 
-export type GameKind = 'tic-tac-toe' | '2048';
+export type GameKind = 'tic-tac-toe' | '2048' | 'tetris';
 export type TicState = { board: Board; outcome: Mark | 'draw' | null };
 export type TileState = { board: number[]; score: number; highestTile: number; outcome: 'game-over' | null };
-export type GameState = TicState | TileState;
+export type GameState = TicState | TileState | TetrisState;
 export type TileConfig = { mode: 'manual' | 'agent'; difficulty: 'easy' | 'medium' | 'hard'; model: string; maxTimeSeconds: number; strategy: 'adaptive' | 'classic'; extendedThinking?: boolean };
-export type GameConfig = Config | TileConfig;
+export type TetrisConfig = { mode: 'manual' | 'agent'; model: string; extendedThinking?: boolean };
+export type GameConfig = Config | TileConfig | TetrisConfig;
 // Preserve the complete payload returned by Ollama, including its thinking field when present.
 export type ModelTrace = { request: Record<string, unknown>; response: Record<string, unknown> };
 export type MoveAction = {
   actor: 'human' | 'ollama' | 'engine';
-  index?: number; mark?: Mark; direction?: Direction; reason?: string; reasonSource?: 'model' | 'rules';
+  index?: number; mark?: Mark; direction?: Direction; path?: TetrisAction[]; reason?: string; reasonSource?: 'model' | 'rules';
   model?: string; trace?: ModelTrace; decision?: DecisionReport; durationMs?: number;
 };
 export type ModelStats = { model: string; moves: number; decisionTimeMs: number };
 export type SessionStats = {
   moves: number; humanMoves: number; agentMoves: number; score?: number; peakScore?: number; peakTile?: number;
-  highestTile?: number; outcome?: string | null; decisionTimeMs: number; timedOutMoves: number; models: ModelStats[];
+  highestTile?: number; lines?: number; level?: number; pieces?: number; peakLines?: number; outcome?: string | null; decisionTimeMs: number; timedOutMoves: number; models: ModelStats[];
 };
 export type GameSession = {
   _id: string; game: GameKind; config: GameConfig; initialState: GameState; state: GameState;

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { EventResult, GameConfig, GameKind, MoveAction } from './types';
 
-type Context = { game: GameKind; config: GameConfig; board?: number[] };
+type Context = { game: GameKind; config: GameConfig; board?: number[]; seed?: number };
 type Operation = { kind: 'move'; action: MoveAction } | { kind: 'undo'; count: number };
 type Pending = { context: Context; operation: Operation; operationId: string; apply: (result: EventResult, retried: boolean) => void };
 type SessionRef = { id: string; revision: number; created: boolean };
