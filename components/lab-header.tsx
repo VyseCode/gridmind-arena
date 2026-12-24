@@ -1,0 +1,47 @@
+'use client';
+
+import Link from 'next/link';
+import { useEffect, useState } from 'react';
+import { Grid2X2, History, LayoutGrid, Hash } from 'lucide-react';
+
+export type Connection = 'checking' | 'online' | 'offline';
+export function Logo() {
+  return <span className="brand-mark" aria-hidden="true"><svg viewBox="0 0 36 36" fill="none"><path d="M7 7h9v9H7zM20 7h9v9h-9zM7 20h9v9H7z" fill="currentColor"/><path d="M20 20h9v9h-9z" stroke="currentColor" strokeWidth="2"/><path d="m22 22 5 5m0-5-5 5" stroke="currentColor" strokeWidth="1.5"/></svg></span>;
+}
+export function LabHeader({ game, connection, onRefresh, historyActive, onHistory }: {
+  game?: 'tic' | '2048'; connection?: Connection; onRefresh?: () => void; historyActive?: boolean; onHistory?: () => void;
+}) {
+  const [localConnection, setLocalConnection] = useState<Connection>('checking');
+  async function refresh() {
+    if (onRefresh) { onRefresh(); return; }
+    setLocalConnection('checking');
+    try {
+      const response = await fetch('/api/models', { cache: 'no-store' });
+      const data = await response.json();
+      setLocalConnection(data.connected ? 'online' : 'offline');
+    } catch { setLocalConnection('offline'); }
+  }
+  useEffect(() => {
+    if (connection) return;
+    const controller = new AbortController();
+    fetch('/api/models', { cache: 'no-store', signal: controller.signal })
+      .then(r => r.json()).then(data => setLocalConnection(data.connected ? 'online' : 'offline'))
+      .catch(() => { if (!controller.signal.aborted) setLocalConnection('offline'); });
+    return () => controller.abort();
+  }, [connection]);
+  const status = connection ?? localConnection;
+  return <header className="topbar"><div className="topbar-inner">
+    <Link className="brand" href="/" aria-label="Gridmind Arena game library"><Logo/><span>Gridmind<span className="brand-period">.</span></span></Link>
+    <span className="nav-divider"/>
+    <nav aria-label="Main navigation" className="nav">
+      <Link className={!game ? 'nav-active' : ''} href="/"><LayoutGrid size={17}/> Game library</Link>
+      {game && <Link className={!historyActive ? 'nav-active' : ''} href={game === 'tic' ? '/games/tic-tac-toe' : '/games/2048'}>
+        {game === 'tic' ? <Grid2X2 size={17}/> : <Hash size={17}/>} {game === 'tic' ? 'Tic-tac-toe' : '2048'}
+      </Link>}
+      {onHistory && <button className={historyActive ? 'nav-active' : ''} onClick={onHistory}><History size={17}/> Match history</button>}
+    </nav>
+    <button className={'connection ' + status} onClick={() => void refresh()} title="Refresh Ollama connection">
+      <span className="connection-dot"/><span>Ollama <b>{status === 'online' ? 'connected' : status === 'checking' ? 'connecting' : 'offline'}</b></span>
+    </button>
+  </div></header>;
+}

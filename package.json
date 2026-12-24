@@ -1,6 +1,6 @@
 {
   "name": "gridmind-arena",
-  "version": "1.0.0",
+  "version": "0.2.0",
   "description": "",
   "main": "index.js",
   "scripts": {
@@ -8,7 +8,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint .",
-    "test": "node --experimental-strip-types --test lib/game.test.ts"
+    "test": "node --experimental-strip-types --test lib/tic-tac-toe/game.test.ts lib/2048/game.test.ts"
   },
   "keywords": [],
   "author": "",
