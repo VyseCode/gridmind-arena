@@ -509,3 +509,13 @@ h1 { font-size: clamp(35px, 4vw, 51px); line-height: 1.13; letter-spacing: -2.8p
 .preview-mines { display: grid; grid-template-columns: repeat(4,25px); gap: 3px; padding: 7px; border: 1px solid #506575; background: #22303b; border-radius: 9px; transform: rotate(-9deg); box-shadow: 0 10px 24px #0006; }
 .preview-mines span { width: 25px; height: 25px; display: grid; place-items: center; background: #395364; border-radius: 4px; color: #b7ef9b; font-size: 16px; font-weight: 750; }
 @media (max-width:700px) { .mine-stage { padding: 12px 8px; }.mine-stats { padding: 0 15px 12px; } }
+.rooms-banner{display:flex;gap:22px;align-items:center;text-decoration:none;color:#bec1da;padding:14px 24px;margin-top:22px;border:1px solid #483d61;border-radius:18px;background:linear-gradient(95deg,#3b2b50,#191b2e 75%);font-size:14px}
+.rooms-banner:hover{border-color:var(--purple)}
+.rooms-banner>div{display:flex;align-self:stretch;align-items:center}
+.rooms-banner i{width:96px;aspect-ratio:1;background:url(/neighbors.webp) 0 0/300% 200%}
+.rooms-banner i+i{background-position:50% 100%;margin-left:-16px}
+.rooms-banner strong{display:block;font-size:24px;color:white;letter-spacing:-1px;margin:4px 0}
+.rooms-banner small{font-size:10px;color:#d4b2ff;letter-spacing:1.6px;font-weight:700}
+.rooms-banner svg{margin-left:auto;flex:none}
+.history-filters{flex-wrap:wrap}
+@media(max-width:700px){.rooms-banner{padding:12px;gap:10px;font-size:12px}.rooms-banner i{width:55px}.rooms-banner strong{font-size:20px}.nav{gap:10px}.nav a{white-space:nowrap}.nav a svg{display:none}}

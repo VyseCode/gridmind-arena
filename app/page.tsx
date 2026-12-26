@@ -52,6 +52,7 @@ export default function Library() {
         </div>
         <HeroArt/>
       </section>
+      <Link href="/rooms" className="rooms-banner"><div aria-hidden="true"><i/><i/></div><span><small>NEW · AGENT ROOMS</small><strong>Next door</strong>Watch two local agents text each other.</span><ArrowUpRight/></Link>
       <section id="games" className="library-section">
         <div className="library-section-head"><div><div className="eyebrow"><span className="eyebrow-line"/> COLLECTION</div>
           <h2>Choose a game<span className="heading-dot">.</span></h2></div><span className="collection-count">06 games</span></div>
