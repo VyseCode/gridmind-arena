@@ -1,10 +1,30 @@
 export type Point = {x:number;z:number};
 export const bounds={x:22,z:16};
-export const desks:Point[]=[{x:-7.2,z:-9.35},{x:7.2,z:-9.35}];
-export const workstations=Array.from({length:5},(_,row)=>Array.from({length:8},(_,col)=>({
-  x:(col-3.5)*4.8,z:-11+row*5, row,col
-}))).flat();
 export const plants=[-20,20].flatMap(x=>[-13,-5,3,12].map(z=>({x,z})));
+// Seeded placement keeps the floor stable across reloads and clients.
+function distributeWorkstations() {
+  let seed=73109;
+  const random=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
+  const placed:Point[]=[];
+  for(let attempt=0;attempt<50000 && placed.length<40;attempt++){
+    const p={x:Math.round((-18.5+random()*37)*100)/100,z:Math.round((-13+random()*24)*100)/100};
+    if(placed.some(q=>Math.abs(q.x-p.x)<3.25 && Math.abs(q.z-p.z)<3.5))continue;
+    if(plants.some(q=>Math.abs(q.x-p.x)<2 && Math.abs(q.z-p.z)<2.2))continue;
+    placed.push(p);
+  }
+  if(placed.length!==40)throw new Error('Unable to place office workstations');
+  // Choose two desks on opposite sides for the employees.
+  const take=(x:number,z:number)=>{
+    let best=0;
+    for(let i=1;i<placed.length;i++)
+      if(Math.hypot(placed[i].x-x,placed[i].z-z)<Math.hypot(placed[best].x-x,placed[best].z-z))best=i;
+    return placed.splice(best,1)[0];
+  };
+  const assigned=[take(-7,-10),take(7,-10)];
+  return [...assigned,...placed].map((p,index)=>({...p,index}));
+}
+export const workstations=distributeWorkstations();
+export const desks:Point[]=workstations.slice(0,2).map(p=>({x:p.x,z:p.z+1.65}));
 export const obstacles=[
   ...workstations.map(d=>({x:d.x,z:d.z,width:2.5,depth:1.35})),
   ...plants.map(p=>({...p,width:1.1,depth:1.1})),

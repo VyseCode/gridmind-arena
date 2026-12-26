@@ -75,7 +75,7 @@ function furnish(scene:THREE.Scene) {
     (light.material as THREE.MeshStandardMaterial).emissive.setHex(0x9b5425);add(light);
   }
   // Woven rugs, colorful floor runners and hanging lanterns warm the work areas.
-  for(const x of [-13.5,-4.5,4.5,13.5])for(const z of [-8.5,1.5,11.5]){
+  for(const {x,z} of workstations.filter((_,i)=>i%4===0)){
     const rug=mesh(new THREE.CircleGeometry(1,36),x<0?0x9268aa:0x507e9d,x,.012,z);
     rug.rotation.x=-Math.PI/2;rug.scale.set(1.75,.42,1);add(rug);
     const trim=mesh(new THREE.RingGeometry(.89,.94,36),0xd2a6aa,x,.018,z);
@@ -93,7 +93,7 @@ function furnish(scene:THREE.Scene) {
     }
   }
   for(const d of workstations){
-    const {x,z,row,col}=d,accent=colors[(row+col)%2];
+    const {x,z,index}=d,accent=colors[index%2];
     add(box(2.5,.14,1.35,0xb47c58,x,.94,z));
     for(const dx of [-1,1])add(box(.13,.87,1.05,0x734b3e,x+dx,.44,z));
     add(box(1.15,.72,.12,0x33304b,x,1.63,z-.38));

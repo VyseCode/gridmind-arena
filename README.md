@@ -108,3 +108,5 @@ Open [The office](/office) to watch Lumi and Nori complete writing assignments u
 The Office now includes a WebGL 3D scene. Employees roam and play during free time, run to their assigned desks, and begin Ollama writing tasks after arriving. Use the camera controls to rotate and zoom. WebGL support is required for the scene.
 
 The expanded office has 40 workstations across a decorated floor, with two assigned employee desks and 38 empty desks. The camera can focus on the employees or show the full floor.
+
+Office workstations are scattered across the floor using a fixed random seed. This keeps the layout stable across reloads while leaving walking space around each desk.
