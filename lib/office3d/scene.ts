@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { desks, workstations, plants, route, blocked, type Point } from './navigation';
 
@@ -9,18 +10,12 @@ function mesh(geometry:THREE.BufferGeometry,color:number,x:number,y:number,z:num
 }
 const box=(w:number,h:number,d:number,c:number,x:number,y:number,z:number)=>mesh(new THREE.BoxGeometry(w,h,d),c,x,y,z);
 const ball=(r:number,c:number,x:number,y:number,z:number)=>mesh(new THREE.SphereGeometry(r,20,16),c,x,y,z);
-// Camera-facing illustrated characters move through the same 3D world as the furniture.
-function character(i:number, textures:THREE.Texture[]) {
+type PoseModel={group:THREE.Group; mixer:THREE.AnimationMixer};
+function character(i:number) {
   const root=new THREE.Group();
-  const material=new THREE.SpriteMaterial({map:textures[i*3],transparent:true,depthWrite:false,alphaTest:.08});
-  const sprite=new THREE.Sprite(material);
-  sprite.center.set(.5,0);
-  sprite.scale.set(2.65,2.65,1);
-  sprite.position.y=.025;
-  root.add(sprite);
   const ring=mesh(new THREE.RingGeometry(.43,.49,32),colors[i],0,.025,0);
   ring.rotation.x=-Math.PI/2;root.add(ring);
-  return {root,sprite,material,frame:0};
+  return {root,poses:new Map<string,PoseModel>(),loading:new Set<string>(),active:''};
 }
 function furnish(scene:THREE.Scene) {
   const add=(o:THREE.Object3D)=>scene.add(o);
@@ -157,46 +152,31 @@ export function createOfficeScene(canvas:HTMLCanvasElement) {
   const fill=new THREE.PointLight(0x9b73ff,18,15);fill.position.set(-4,3,0);scene.add(fill);
   const cyan=new THREE.PointLight(0x70deff,14,12);cyan.position.set(4,3,0);scene.add(cyan);
   furnish(scene);batchFurniture(scene);
-  const loader=new THREE.TextureLoader();
-  const textures=Array.from({length:6},(_,i)=>{
-    const texture=loader.load('/office-characters/'+i+'.webp');
-    texture.colorSpace=THREE.SRGBColorSpace;return texture;
-  });
-  // The seated artwork types toward the left. Mirror it when the desk projects
-  // to the right of the employee in the current camera view.
-  const mirroredSeats=[textures[2],textures[5]].map(texture=>{
-    const mirrored=texture.clone();
-    mirrored.wrapS=THREE.RepeatWrapping;
-    mirrored.repeat.x=-1;mirrored.offset.x=1;mirrored.needsUpdate=true;
-    return mirrored;
-  });
-  const rearSeats=[0,1].map(i=>{
-    const texture=loader.load('/office-characters/working-back-'+i+'.webp');
-    texture.colorSpace=THREE.SRGBColorSpace;return texture;
-  });
-  const rearMirrors=rearSeats.map(texture=>{
-    const mirrored=texture.clone();mirrored.wrapS=THREE.RepeatWrapping;
-    mirrored.repeat.x=-1;mirrored.offset.x=1;mirrored.needsUpdate=true;return mirrored;
-  });
-  const runBacks=[0,1].map(i=>{
-    const texture=loader.load('/office-characters/run-back-'+i+'.webp');
-    texture.colorSpace=THREE.SRGBColorSpace;return texture;
-  });
-  function mirror(texture:THREE.Texture){
-    const result=texture.clone();result.wrapS=THREE.RepeatWrapping;
-    result.repeat.x=-1;result.offset.x=1;result.needsUpdate=true;return result;
-  }
-  const runBackMirrors=runBacks.map(mirror);
-  const runFrontMirrors=[textures[1],textures[4]].map(mirror);
-  const cameraRight=new THREE.Vector3(), cameraForward=new THREE.Vector3();
+  const loader=new GLTFLoader();
   const actors:Actor[]=[0,1].map(i=>{
-    const model=character(i,textures);scene.add(model.root);
+    const model=character(i);scene.add(model.root);
     return {model,pos:{x:i?3:-3,z:3},path:[],goal:'',wait:0,phase:0,arrived:null,heading:{x:0,z:1}};
   });
+  const names=['lumi','nori'];
+  let disposed=false;
+  function ensurePose(i:number,pose:string) {
+    const model=actors[i].model;
+    if(model.poses.has(pose)||model.loading.has(pose))return;
+    model.loading.add(pose);
+    loader.load('/office-models/'+names[i]+'-'+pose+'.glb',gltf=>{
+      if(disposed){gltf.scene.traverse(o=>{if(o instanceof THREE.Mesh)o.geometry.dispose();});return;}
+      const group=new THREE.Group();group.add(gltf.scene);group.visible=false;model.root.add(group);
+      const mixer=new THREE.AnimationMixer(gltf.scene);
+      if(gltf.animations[0])mixer.clipAction(gltf.animations[0]).play();
+      model.poses.set(pose,{group,mixer});
+    },undefined,()=>{model.loading.delete(pose);});
+  }
+  for(let i=0;i<2;i++)for(const pose of ['idle','walk'])ensurePose(i,pose);
+  const cameraRight=new THREE.Vector3(),cameraForward=new THREE.Vector3();
   function resize(){
     const w=canvas.clientWidth,h=canvas.clientHeight;if(!w||!h)return;
     renderer.setSize(w,h,false);
-    const aspect=w/h, size=Math.max(22,30/aspect);
+    const aspect=w/h,size=Math.max(22,30/aspect);
     camera.left=-size*aspect;camera.right=size*aspect;camera.top=size;camera.bottom=-size;camera.updateProjectionMatrix();
   }
   const observer=new ResizeObserver(resize);observer.observe(canvas);resize();
@@ -229,31 +209,28 @@ export function createOfficeScene(canvas:HTMLCanvasElement) {
       a.phase+=dt*(moving?(id?15:8):2);
       a.model.root.position.set(a.pos.x,0,a.pos.z);
       const playful=!moving && goal.startsWith('play:');
-      const pose=seated?2:moving?((Math.floor(a.phase/Math.PI)%2===0)?1:0):playful?1:0;
-      camera.updateMatrixWorld();
+      camera.updateMatrixWorld();camera.getWorldDirection(cameraForward);
       cameraRight.setFromMatrixColumn(camera.matrixWorld,0);
-      // The desk is on the negative Z side of each seated employee.
-      const faceRight=cameraRight.z<0;
-      // From the aisle we see the back of the employee looking into the monitor.
-      // From the monitor side the front three-quarter artwork remains appropriate.
-      const fromAisle=camera.position.z>a.pos.z;
-      camera.getWorldDirection(cameraForward);
-      const away=a.heading.x*cameraForward.x+a.heading.z*cameraForward.z > .18;
-      const screenRight=a.heading.x*cameraRight.x+a.heading.z*cameraRight.z > 0;
-      const map=seated
-        ? fromAisle
-          ? (faceRight === (i===0) ? rearSeats[i] : rearMirrors[i])
-          : (faceRight ? mirroredSeats[i] : textures[i*3+2])
-        : moving
-          ? away ? (screenRight ? runBacks[i] : runBackMirrors[i])
-            : screenRight ? runFrontMirrors[i] : textures[i*3+1]
-          : textures[i*3+pose];
-      if(a.model.material.map!==map){
-        a.model.frame=pose;a.model.material.map=map;a.model.material.needsUpdate=true;
+      const away=a.heading.x*cameraForward.x+a.heading.z*cameraForward.z>.18;
+      const screenRight=a.heading.x*cameraRight.x+a.heading.z*cameraRight.z>0;
+      const pose=seated ? (camera.position.z>a.pos.z?'type-back':'type-front')
+        : moving ? (id && away ? 'run-back' : 'walk')
+        : playful ? 'reference' : 'idle';
+      ensurePose(i,pose);
+      const model=a.model,selected=model.poses.get(pose);
+      if(selected)model.active=pose;
+      for(const [key,p] of model.poses){
+        p.group.visible=key===model.active;
+        p.mixer.timeScale=key==='walk' && id ? 2.2 : 1;
+        p.mixer.update(dt);
+        if(!p.group.visible)continue;
+        p.group.rotation.y=Math.atan2(-cameraForward.x,-cameraForward.z);
+        p.group.scale.x=moving && !screenRight ? -1 : 1;
+        p.mixer.timeScale=key==='walk' && id ? 2.2 : 1;
+        const bob=moving?Math.abs(Math.sin(a.phase))*.035:playful?Math.abs(Math.sin(time*5))*.10:0;
+        p.group.position.y=bob;
+        p.group.rotation.z=seated && key.startsWith('type-')?Math.sin(time*13)*.005:0;
       }
-      const bob=seated?Math.sin(time*15)*.012:moving?Math.abs(Math.sin(a.phase))*.045:playful?Math.abs(Math.sin(time*5))*.12:Math.sin(time*2+i)*.012;
-      a.model.sprite.position.y=.025+Math.max(0,bob);
-      a.model.sprite.material.rotation=moving?Math.sin(a.phase)*.025:playful?Math.sin(time*5)*.05:0;
     });
     renderer.render(scene,camera);
   }
@@ -265,5 +242,17 @@ export function createOfficeScene(canvas:HTMLCanvasElement) {
     focus(){target.set(0,.5,-8);camera.zoom=2.6;camera.position.set(12,23,14);camera.lookAt(target);camera.updateProjectionMatrix();},
     resetView(){target.set(0,.5,0);angle=Math.atan2(11,16);camera.position.set(28,35,44);camera.lookAt(0,.5,0);camera.zoom=1;camera.updateProjectionMatrix();},dispose(){observer.disconnect();scene.traverse(obj=>{
     if(obj instanceof THREE.Mesh){obj.geometry.dispose();const mats=Array.isArray(obj.material)?obj.material:[obj.material];mats.forEach(m=>m.dispose());}
-  });actors.forEach(a=>a.model.material.dispose());textures.forEach(t=>t.dispose());mirroredSeats.forEach(t=>t.dispose());rearSeats.forEach(t=>t.dispose());rearMirrors.forEach(t=>t.dispose());runBacks.forEach(t=>t.dispose());runBackMirrors.forEach(t=>t.dispose());runFrontMirrors.forEach(t=>t.dispose());renderer.dispose();}};
+  });disposed=true;
+    actors.forEach(a=>a.model.poses.forEach(p=>{
+      p.mixer.stopAllAction();
+      p.group.traverse(o=>{
+        if(o instanceof THREE.Mesh){
+          o.geometry.dispose();
+          const materials=Array.isArray(o.material)?o.material:[o.material];
+          materials.forEach(m=>{const mat=m as THREE.MeshStandardMaterial;mat.map?.dispose();mat.emissiveMap?.dispose();mat.dispose();});
+        }
+      });
+    }));
+    renderer.dispose();
+  }};
 }

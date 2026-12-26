@@ -112,3 +112,5 @@ The expanded office has 40 workstations across a decorated floor, with two assig
 Office workstations are scattered across the floor using a fixed random seed. This keeps the layout stable across reloads while leaving walking space around each desk.
 
 Office characters use detailed camera-facing chibi artwork with standing, walking, and seated typing poses. The office geometry, navigation, lighting, and camera remain 3D.
+
+The office loads Blender-exported reference-textured relief models with skeletal pose motion. Walking, typing, and play use matching pose meshes. These are stylized 2.5D models, with limited depth around the sides and back. Blender source scripts are in `scripts/blender`.
