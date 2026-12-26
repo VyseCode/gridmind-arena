@@ -1,6 +1,7 @@
 'use client';
-import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
+import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { BriefcaseBusiness, Check, ClipboardList, FileText, LoaderCircle, Pause, Play, Plus, Settings2, X } from 'lucide-react';
+import { OfficeScene } from './office-scene';
 import { LabHeader } from '@/components/lab-header';
 import { ThinkingToggle } from '@/components/thinking-toggle';
 import { assignments, employees, type Work } from '@/lib/office/tasks';
@@ -13,10 +14,10 @@ const storage='gridmind-office-v1';
 function jobFor(employee:number,task:string):Job {
   return {id:crypto.randomUUID(),employee,task,status:'queued'};
 }
-function Worker({job,config,running,setJobs}:{job?:Job;config:Settings;running:boolean;setJobs:Dispatch<SetStateAction<Job[]>>}){
+function Worker({job,config,running,setJobs,arrived}:{job?:Job;config:Settings;running:boolean;setJobs:Dispatch<SetStateAction<Job[]>>;arrived:boolean}){
   const id=job?.id, employee=job?.employee, task=job?.task;
   useEffect(()=>{
-    if(!running||!id||employee===undefined||!task)return;
+    if(!running||!arrived||!id||employee===undefined||!task)return;
     const controller=new AbortController();
     const timer=setTimeout(async()=>{
       setJobs(old=>old.map(j=>j.id===id?{...j,status:'working'}:j));
@@ -33,7 +34,7 @@ function Worker({job,config,running,setJobs}:{job?:Job;config:Settings;running:b
       }
     },0);
     return()=>{clearTimeout(timer);controller.abort();};
-  },[id,employee,task,config,running,setJobs]);
+  },[id,employee,task,config,running,setJobs,arrived]);
   return null;
 }
 export default function Office(){
@@ -42,6 +43,10 @@ export default function Office(){
   const [jobs,setJobs]=useState<Job[]>([]),[running,setRunning]=useState(false),[ready,setReady]=useState(false);
   const [task,setTask]=useState(''),[employee,setEmployee]=useState(0),[selected,setSelected]=useState<string|null>(null);
   const [warning,setWarning]=useState('');
+  const [arrived,setArrived]=useState<Record<number,string>>({});
+  const onArrival=useCallback((employee:number,id:string)=>{
+    setArrived(old=>old[employee]===id?old:{...old,[employee]:id});
+  },[]);
   const settings=useRef<HTMLDialogElement>(null),result=useRef<HTMLDialogElement>(null);
   const current=jobs.find(j=>j.id===selected);
   const available=config.models.every(m=>models.includes(m));
@@ -74,7 +79,7 @@ export default function Office(){
     catch{return void setTimeout(()=>setWarning('Browser storage is full or unavailable.'),0);}
   },[ready,config,jobs]);
   function pause(){
-    setRunning(false);setJobs(old=>old.map(j=>j.status==='working'?{...j,status:'queued'}:j));
+    setRunning(false);setArrived({});setJobs(old=>old.map(j=>j.status==='working'?{...j,status:'queued'}:j));
   }
   function start(){
     if(!available)return;
@@ -87,21 +92,21 @@ export default function Office(){
     const next=jobFor(employee,task.trim());setJobs(old=>[...old,next]);setTask('');
   }
   return <div className="app-shell office-app"><LabHeader office connection={connected} onRefresh={()=>void discover()}/>
-    {[0,1].map(i=><Worker key={i} job={jobs.find(j=>j.employee===i&&(j.status==='queued'||j.status==='working'))}
-      config={config} running={running} setJobs={setJobs}/>)}
+    {[0,1].map(i=>{
+      const job=jobs.find(j=>j.employee===i&&(j.status==='queued'||j.status==='working'));
+      return <Worker key={i} job={job} config={config} running={running} setJobs={setJobs} arrived={!!job && arrived[i]===job.id}/>;
+    })}
     <main className="workspace office-workspace">
       <div className="office-heading"><div><div className="eyebrow"><span className="eyebrow-line"/> AGENT ROOMS / WORKSPACE</div>
         <h1>The office<span className="heading-dot">.</span></h1></div>
         <button className="small-button" onClick={()=>{pause();setDraft(config);settings.current?.showModal();}}><Settings2 size={16}/> Office settings</button></div>
-      <section className="office-scene" aria-label="Lumi and Nori at their desks">
+      <OfficeScene jobs={[0,1].map(i=>running ? jobs.find(j=>j.employee===i&&(j.status==='queued'||j.status==='working'))?.id ?? null : null)} onArrival={onArrival}/>
+      <div className="office-presence">
         {employees.map((name,i)=>{
-          const job=jobs.find(j=>j.employee===i&&j.status==='working');
-          return <div className={'office-person person'+i} key={name}>
-            <div className="office-badge"><i className={job?'working':''}/><strong>{name}</strong><small>{job?'Working':running?'Available':'Off duty'}</small></div>
-            {job&&<div className="office-task"><span className="office-typing"><i/><i/><i/></span>{job.task}</div>}
-          </div>;
+          const job=jobs.find(j=>j.employee===i&&(j.status==='queued'||j.status==='working'));
+          return <div key={name}><strong>{name}</strong><small>{!running?'Free time':job ? job.status==='working'?'Working at desk':'Running to desk':'Roaming'}</small></div>;
         })}
-      </section>
+      </div>
       <section className="office-controls panel">
         <div><strong>Office shift</strong><small>{running?'Employees are working on queued assignments.':'Start a shift to process the task queue.'}</small></div>
         <button className="start-button" disabled={!available} onClick={()=>running?pause():start()}>{running?<Pause size={16}/>:<Play size={16}/>} {running?'Pause shift':'Start shift'}</button>

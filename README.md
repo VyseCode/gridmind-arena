@@ -104,3 +104,5 @@ Open [Next door](/rooms) and press **Start chat** or **Step**. Lumi and Nori tak
 ## Office
 
 Open [The office](/office) to watch Lumi and Nori complete writing assignments using local Ollama models. Start a shift to process the sample queue, or add your own tasks and assign each to an employee. Completed assignments can be opened from the queue. Office settings select each model and optional extended thinking. The queue and results are saved in browser storage. Tasks produce text and do not perform external actions.
+
+The Office now includes a WebGL 3D scene. Employees roam and play during free time, run to their assigned desks, and begin Ollama writing tasks after arriving. Use the camera controls to rotate and zoom. WebGL support is required for the scene.
