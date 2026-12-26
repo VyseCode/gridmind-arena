@@ -34,6 +34,24 @@ export function blocked(p:Point){
   return Math.abs(p.x)>21.3||Math.abs(p.z)>15.3||
     obstacles.some(o=>Math.abs(p.x-o.x)<o.width/2+.25&&Math.abs(p.z-o.z)<o.depth/2+.25);
 }
+// Remove grid stair-steps while keeping each segment clear of furniture.
+function clearSegment(from:Point,to:Point){
+  const steps=Math.max(1,Math.ceil(Math.hypot(to.x-from.x,to.z-from.z)/.12));
+  for(let i=1;i<=steps;i++){
+    const t=i/steps;
+    if(blocked({x:from.x+(to.x-from.x)*t,z:from.z+(to.z-from.z)*t}))return false;
+  }
+  return true;
+}
+function smoothPath(from:Point,path:Point[]){
+  const result:Point[]=[];
+  for(let i=0;i<path.length;){
+    let end=path.length-1;
+    while(end>i && !clearSegment(from,path[end]))end--;
+    result.push(path[end]);from=path[end];i=end+1;
+  }
+  return result;
+}
 export function route(from:Point,to:Point):Point[]{
   const step=.65,key=(x:number,z:number)=>x+','+z;
   const snap=(p:Point)=>({x:Math.round(p.x/step),z:Math.round(p.z/step)});
@@ -45,7 +63,7 @@ export function route(from:Point,to:Point):Point[]{
     if(k===goal){
       const result:Point[]=[];let cur=k;
       while(cur!==start){const [x,z]=cur.split(',').map(Number);result.unshift({x:x*step,z:z*step});cur=prev.get(cur)!;}
-      result.push(to);return result;
+      result.push(to);return smoothPath(from,result);
     }
     for(const [dx,dz] of [[1,0],[-1,0],[0,1],[0,-1]]){
       const x=p.x+dx,z=p.z+dz,nk=key(x,z),g=p.g+1;
