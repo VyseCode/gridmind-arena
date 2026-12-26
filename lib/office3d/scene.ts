@@ -162,6 +162,15 @@ export function createOfficeScene(canvas:HTMLCanvasElement) {
     const texture=loader.load('/office-characters/'+i+'.webp');
     texture.colorSpace=THREE.SRGBColorSpace;return texture;
   });
+  // The seated artwork types toward the left. Mirror it when the desk projects
+  // to the right of the employee in the current camera view.
+  const mirroredSeats=[textures[2],textures[5]].map(texture=>{
+    const mirrored=texture.clone();
+    mirrored.wrapS=THREE.RepeatWrapping;
+    mirrored.repeat.x=-1;mirrored.offset.x=1;mirrored.needsUpdate=true;
+    return mirrored;
+  });
+  const cameraRight=new THREE.Vector3();
   const actors:Actor[]=[0,1].map(i=>{
     const model=character(i,textures);scene.add(model.root);
     return {model,pos:{x:i?3:-3,z:3},path:[],goal:'',wait:0,phase:0,arrived:null};
@@ -203,8 +212,13 @@ export function createOfficeScene(canvas:HTMLCanvasElement) {
       a.model.root.position.set(a.pos.x,0,a.pos.z);
       const playful=!moving && goal.startsWith('play:');
       const pose=seated?2:moving?((Math.floor(a.phase/Math.PI)%2===0)?1:0):playful?1:0;
-      if(pose!==a.model.frame){
-        a.model.frame=pose;a.model.material.map=textures[i*3+pose];a.model.material.needsUpdate=true;
+      camera.updateMatrixWorld();
+      cameraRight.setFromMatrixColumn(camera.matrixWorld,0);
+      // The desk is on the negative Z side of each seated employee.
+      const faceRight=cameraRight.z<0;
+      const map=seated && faceRight ? mirroredSeats[i] : textures[i*3+pose];
+      if(a.model.material.map!==map){
+        a.model.frame=pose;a.model.material.map=map;a.model.material.needsUpdate=true;
       }
       const bob=seated?Math.sin(time*15)*.012:moving?Math.abs(Math.sin(a.phase))*.045:playful?Math.abs(Math.sin(time*5))*.12:Math.sin(time*2+i)*.012;
       a.model.sprite.position.y=.025+Math.max(0,bob);
@@ -220,5 +234,5 @@ export function createOfficeScene(canvas:HTMLCanvasElement) {
     focus(){target.set(0,.5,-8);camera.zoom=2.6;camera.position.set(12,23,14);camera.lookAt(target);camera.updateProjectionMatrix();},
     resetView(){target.set(0,.5,0);angle=Math.atan2(11,16);camera.position.set(28,35,44);camera.lookAt(0,.5,0);camera.zoom=1;camera.updateProjectionMatrix();},dispose(){observer.disconnect();scene.traverse(obj=>{
     if(obj instanceof THREE.Mesh){obj.geometry.dispose();const mats=Array.isArray(obj.material)?obj.material:[obj.material];mats.forEach(m=>m.dispose());}
-  });actors.forEach(a=>a.model.material.dispose());textures.forEach(t=>t.dispose());renderer.dispose();}};
+  });actors.forEach(a=>a.model.material.dispose());textures.forEach(t=>t.dispose());mirroredSeats.forEach(t=>t.dispose());renderer.dispose();}};
 }
