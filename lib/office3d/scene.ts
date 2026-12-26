@@ -163,6 +163,7 @@ export function createOfficeScene(canvas:HTMLCanvasElement) {
     return {model,pos:{x:i?3:-3,z:3},path:[],goal:'',phase:0,arrived:null,yaw:0,speed:0,seatBlend:0};
   });
   const names=['lumi','nori'];
+  const modelFiles=['lumi-idle-sculpt.glb','nori-detailed.glb'];
   // A small ramp gives the sculpted surfaces the stepped shading of the artwork.
   const ramp=new THREE.DataTexture(new Uint8Array([55,55,55,255,90,90,90,255,160,160,160,255,220,220,220,255,255,255,255,255]),5,1);
   ramp.minFilter=THREE.NearestFilter;ramp.magFilter=THREE.NearestFilter;ramp.needsUpdate=true;
@@ -197,7 +198,7 @@ export function createOfficeScene(canvas:HTMLCanvasElement) {
     });
   }
   actors.forEach((actor,i)=>{
-    loader.load('/office-models/'+names[i]+'-detailed.glb',gltf=>{
+    loader.load('/office-models/'+modelFiles[i],gltf=>{
       if(disposed){disposeModel(gltf.scene);return;}
       styleCharacter(gltf.scene);
       const group=new THREE.Group();group.add(gltf.scene);actor.model.root.add(group);
@@ -279,7 +280,9 @@ export function createOfficeScene(canvas:HTMLCanvasElement) {
       if(rig){
         const pose=seated?'Type':moving && a.speed>.15?(a.speed>2.2?'Run':'Walk'):playful?'Play':'Idle';
         animateRig(rig,pose,step,a.speed);
-        rig.group.position.y=moving?Math.abs(Math.sin(a.phase))*.018*Math.min(1,a.speed):0;
+        const bob=moving?Math.abs(Math.sin(a.phase))*.018*Math.min(1,a.speed):0;
+        // Lumi's sculpt has a higher hip joint. Lower it onto the chair as she sits.
+        rig.group.position.y=bob-(i===0 ? .40*a.seatBlend : 0);
       }
       a.model.root.position.set(a.pos.x,0,a.pos.z-.55*a.seatBlend);
       if(rig)rig.group.rotation.y=a.yaw;

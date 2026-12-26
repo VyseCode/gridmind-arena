@@ -14,13 +14,13 @@ type Gltf={
 };
 for(const name of ['lumi','nori']){
   test(name+' has a continuous skeletal rig with animated knees and legs',()=>{
-    const file=readFileSync(new URL('../../public/office-models/'+name+'-detailed.glb',import.meta.url));
+    const file=readFileSync(new URL('../../public/office-models/'+(name==='lumi'?'lumi-idle-sculpt.glb':'nori-detailed.glb'),import.meta.url));
     assert.equal(file.toString('ascii',0,4),'glTF');
     const jsonLength=file.readUInt32LE(12);
     const gltf=JSON.parse(file.toString('utf8',20,20+jsonLength)) as Gltf;
     const binStart=20+jsonLength+8;
     assert.ok(gltf.skins.length);
-    const face=gltf.materials.find(m=>m.name.includes('Painted face'));
+    const face=gltf.materials.find(m=>m.name.toLowerCase().includes(name==='lumi'?'painted silk atlas':'painted face'));
     assert.ok(face?.pbrMetallicRoughness?.baseColorTexture,'Face color map must be embedded');
     assert.ok(gltf.images.some(image=>image.bufferView!==undefined));
     for(const clip of ['Idle','Walk','Run','Type','Play'])
