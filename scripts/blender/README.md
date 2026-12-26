@@ -13,3 +13,7 @@ blender -b --python-exit-code 1 -P scripts/blender/detailed_characters.py
 The face maps are already included. To regenerate them from the source sheet, install Pillow and run `python scripts/blender/prepare_face_textures.py`.
 
 To render front, side and back previews, run `blender -b --python-exit-code 1 -P scripts/blender/render_detailed.py`. The results go to `scripts/blender/previews`.
+
+## Earlier experiments
+
+The `characters.py` generator and the `lumi.glb` / `nori.glb` exports are earlier volumetric prototypes. The pose and reference PNGs in `public/office-models` are retained with the earlier exports for reference. The office uses the `*-detailed.glb` models.
