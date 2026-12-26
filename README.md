@@ -110,3 +110,5 @@ The Office now includes a WebGL 3D scene. Employees roam and play during free ti
 The expanded office has 40 workstations across a decorated floor, with two assigned employee desks and 38 empty desks. The camera can focus on the employees or show the full floor.
 
 Office workstations are scattered across the floor using a fixed random seed. This keeps the layout stable across reloads while leaving walking space around each desk.
+
+Office characters use detailed camera-facing chibi artwork with standing, walking, and seated typing poses. The office geometry, navigation, lighting, and camera remain 3D.
