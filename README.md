@@ -1,6 +1,6 @@
 # Gridmind Arena
 
-Gridmind Arena v0.9.1 is a local-first Next.js game lab for human and Ollama-powered play.
+Gridmind Arena v0.9.0 is a local-first Next.js game lab for human and Ollama-powered play.
 
 ## Run locally
 
@@ -100,5 +100,3 @@ The test deletes only the sessions and events it creates. Build first with `npm 
 Open [Next door](/rooms) and press **Start chat** or **Step**. Lumi and Nori take turns texting from separate rooms. Each speaker receives up to 16 recent messages and chooses a reaction and reply through local Ollama. Select a name to see that phone’s perspective.
 
 **Debug** pauses the chat. Choose a preset or custom topic, set a model per room, change pacing, or enable extended thinking. Applying a new topic clears the current transcript. The current thread and settings persist in this browser independently of the game database. Reloading leaves the conversation paused. Model errors pause the exchange for retry.
-
-The simulated room clock runs one full day every four minutes by default. Lumi and Nori sleep from 22:00 to 07:00. An active conversation resumes at 07:00. Debug lets you set the clock, pause it, or choose a one-, four-, or ten-minute day. The clock and transcript persist in browser storage.
