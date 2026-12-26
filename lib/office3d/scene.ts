@@ -163,6 +163,29 @@ export function createOfficeScene(canvas:HTMLCanvasElement) {
     return {model,pos:{x:i?3:-3,z:3},path:[],goal:'',phase:0,arrived:null,yaw:0,speed:0,seatBlend:0};
   });
   const names=['lumi','nori'];
+  // A small ramp gives the sculpted surfaces the stepped shading of the artwork.
+  const ramp=new THREE.DataTexture(new Uint8Array([55,55,55,255,90,90,90,255,160,160,160,255,220,220,220,255,255,255,255,255]),5,1);
+  ramp.minFilter=THREE.NearestFilter;ramp.magFilter=THREE.NearestFilter;ramp.needsUpdate=true;
+  function styleCharacter(root:THREE.Object3D){
+    const meshes:THREE.SkinnedMesh[]=[];
+    root.traverse(o=>{if(o instanceof THREE.SkinnedMesh)meshes.push(o);});
+    const styled=new Map<THREE.Material,THREE.MeshToonMaterial>();
+    for(const m of meshes){
+      const original=m.material;
+      const convert=(mat:THREE.Material)=>{
+        let toon=styled.get(mat);
+        if(!toon){
+          const source=mat as THREE.MeshStandardMaterial;
+          toon=new THREE.MeshToonMaterial({color:source.color.clone().multiplyScalar(.62),emissive:source.emissive,
+            emissiveIntensity:source.emissiveIntensity,map:source.map,gradientMap:ramp,side:source.side});
+          toon.name=mat.name;styled.set(mat,toon);mat.dispose();
+        }
+        return toon;
+      };
+      m.material=Array.isArray(original)?original.map(convert):convert(original);
+
+    }
+  }
   let disposed=false;
   function disposeModel(object:THREE.Object3D) {
     object.traverse(o=>{
@@ -174,8 +197,9 @@ export function createOfficeScene(canvas:HTMLCanvasElement) {
     });
   }
   actors.forEach((actor,i)=>{
-    loader.load('/office-models/'+names[i]+'-rigged.glb',gltf=>{
+    loader.load('/office-models/'+names[i]+'-detailed.glb',gltf=>{
       if(disposed){disposeModel(gltf.scene);return;}
+      styleCharacter(gltf.scene);
       const group=new THREE.Group();group.add(gltf.scene);actor.model.root.add(group);
       const mixer=new THREE.AnimationMixer(gltf.scene);
       const actions=new Map(gltf.animations.map(clip=>[clip.name,mixer.clipAction(clip)]));
@@ -276,6 +300,6 @@ export function createOfficeScene(canvas:HTMLCanvasElement) {
       const rig=a.model.rig;
       if(rig){rig.mixer.stopAllAction();rig.mixer.uncacheRoot(rig.group.children[0]);rig.group.traverse(o=>{if(o instanceof THREE.Mesh){const mats=Array.isArray(o.material)?o.material:[o.material];mats.forEach(m=>{const mat=m as THREE.MeshStandardMaterial;mat.map?.dispose();mat.emissiveMap?.dispose();});}});}
     });
-    renderer.dispose();
+    ramp.dispose();renderer.dispose();
   }};
 }
