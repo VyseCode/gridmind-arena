@@ -142,7 +142,7 @@ function batchFurniture(scene:THREE.Scene){
     if(merged){const obj=new THREE.Mesh(merged,group.material);obj.castShadow=true;obj.receiveShadow=true;scene.add(obj);}
   }
 }
-type Actor={model:ReturnType<typeof character>;pos:Point;path:Point[];goal:string;wait:number;phase:number;arrived:string|null};
+type Actor={model:ReturnType<typeof character>;pos:Point;path:Point[];goal:string;wait:number;phase:number;arrived:string|null;heading:Point};
 export function createOfficeScene(canvas:HTMLCanvasElement) {
   const renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:false});
   renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.shadowMap.enabled=true;
@@ -170,10 +170,28 @@ export function createOfficeScene(canvas:HTMLCanvasElement) {
     mirrored.repeat.x=-1;mirrored.offset.x=1;mirrored.needsUpdate=true;
     return mirrored;
   });
-  const cameraRight=new THREE.Vector3();
+  const rearSeats=[0,1].map(i=>{
+    const texture=loader.load('/office-characters/working-back-'+i+'.webp');
+    texture.colorSpace=THREE.SRGBColorSpace;return texture;
+  });
+  const rearMirrors=rearSeats.map(texture=>{
+    const mirrored=texture.clone();mirrored.wrapS=THREE.RepeatWrapping;
+    mirrored.repeat.x=-1;mirrored.offset.x=1;mirrored.needsUpdate=true;return mirrored;
+  });
+  const runBacks=[0,1].map(i=>{
+    const texture=loader.load('/office-characters/run-back-'+i+'.webp');
+    texture.colorSpace=THREE.SRGBColorSpace;return texture;
+  });
+  function mirror(texture:THREE.Texture){
+    const result=texture.clone();result.wrapS=THREE.RepeatWrapping;
+    result.repeat.x=-1;result.offset.x=1;result.needsUpdate=true;return result;
+  }
+  const runBackMirrors=runBacks.map(mirror);
+  const runFrontMirrors=[textures[1],textures[4]].map(mirror);
+  const cameraRight=new THREE.Vector3(), cameraForward=new THREE.Vector3();
   const actors:Actor[]=[0,1].map(i=>{
     const model=character(i,textures);scene.add(model.root);
-    return {model,pos:{x:i?3:-3,z:3},path:[],goal:'',wait:0,phase:0,arrived:null};
+    return {model,pos:{x:i?3:-3,z:3},path:[],goal:'',wait:0,phase:0,arrived:null,heading:{x:0,z:1}};
   });
   function resize(){
     const w=canvas.clientWidth,h=canvas.clientHeight;if(!w||!h)return;
@@ -204,7 +222,7 @@ export function createOfficeScene(canvas:HTMLCanvasElement) {
         const p=a.path[0],dx=p.x-a.pos.x,dz=p.z-a.pos.z,dist=Math.hypot(dx,dz);
         if(dist<=budget){a.pos={...p};a.path.shift();budget-=dist;}
         else {a.pos.x+=dx/dist*budget;a.pos.z+=dz/dist*budget;budget=0;}
-        if(dist>.001)moving=true;
+        if(dist>.001){moving=true;a.heading={x:dx/dist,z:dz/dist};}
       }
       const seated=!!id && !a.path.length && Math.hypot(a.pos.x-desk.x,a.pos.z-desk.z)<.1;
       if(seated && a.arrived!==id){a.arrived=id;onArrival(i,id!);}
@@ -216,7 +234,20 @@ export function createOfficeScene(canvas:HTMLCanvasElement) {
       cameraRight.setFromMatrixColumn(camera.matrixWorld,0);
       // The desk is on the negative Z side of each seated employee.
       const faceRight=cameraRight.z<0;
-      const map=seated && faceRight ? mirroredSeats[i] : textures[i*3+pose];
+      // From the aisle we see the back of the employee looking into the monitor.
+      // From the monitor side the front three-quarter artwork remains appropriate.
+      const fromAisle=camera.position.z>a.pos.z;
+      camera.getWorldDirection(cameraForward);
+      const away=a.heading.x*cameraForward.x+a.heading.z*cameraForward.z > .18;
+      const screenRight=a.heading.x*cameraRight.x+a.heading.z*cameraRight.z > 0;
+      const map=seated
+        ? fromAisle
+          ? (faceRight === (i===0) ? rearSeats[i] : rearMirrors[i])
+          : (faceRight ? mirroredSeats[i] : textures[i*3+2])
+        : moving
+          ? away ? (screenRight ? runBacks[i] : runBackMirrors[i])
+            : screenRight ? runFrontMirrors[i] : textures[i*3+1]
+          : textures[i*3+pose];
       if(a.model.material.map!==map){
         a.model.frame=pose;a.model.material.map=map;a.model.material.needsUpdate=true;
       }
@@ -234,5 +265,5 @@ export function createOfficeScene(canvas:HTMLCanvasElement) {
     focus(){target.set(0,.5,-8);camera.zoom=2.6;camera.position.set(12,23,14);camera.lookAt(target);camera.updateProjectionMatrix();},
     resetView(){target.set(0,.5,0);angle=Math.atan2(11,16);camera.position.set(28,35,44);camera.lookAt(0,.5,0);camera.zoom=1;camera.updateProjectionMatrix();},dispose(){observer.disconnect();scene.traverse(obj=>{
     if(obj instanceof THREE.Mesh){obj.geometry.dispose();const mats=Array.isArray(obj.material)?obj.material:[obj.material];mats.forEach(m=>m.dispose());}
-  });actors.forEach(a=>a.model.material.dispose());textures.forEach(t=>t.dispose());mirroredSeats.forEach(t=>t.dispose());renderer.dispose();}};
+  });actors.forEach(a=>a.model.material.dispose());textures.forEach(t=>t.dispose());mirroredSeats.forEach(t=>t.dispose());rearSeats.forEach(t=>t.dispose());rearMirrors.forEach(t=>t.dispose());runBacks.forEach(t=>t.dispose());runBackMirrors.forEach(t=>t.dispose());runFrontMirrors.forEach(t=>t.dispose());renderer.dispose();}};
 }
