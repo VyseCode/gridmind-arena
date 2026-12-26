@@ -2,14 +2,14 @@
 
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
-import { Grid2X2, History, LayoutGrid, Hash, Blocks, CircleDot, Crown, Bomb } from 'lucide-react';
+import { Grid2X2, MessagesSquare, History, LayoutGrid, Hash, Blocks, CircleDot, Crown, Bomb } from 'lucide-react';
 
 export type Connection = 'checking' | 'online' | 'offline';
 export function Logo() {
   return <span className="brand-mark" aria-hidden="true"><svg viewBox="0 0 36 36" fill="none"><path d="M7 7h9v9H7zM20 7h9v9h-9zM7 20h9v9H7z" fill="currentColor"/><path d="M20 20h9v9h-9z" stroke="currentColor" strokeWidth="2"/><path d="m22 22 5 5m0-5-5 5" stroke="currentColor" strokeWidth="1.5"/></svg></span>;
 }
-export function LabHeader({ game, connection, onRefresh, historyActive, onHistory, historyPage }: {
-  game?: 'tic' | '2048' | 'tetris' | 'pong' | 'chess' | 'minesweeper'; connection?: Connection; onRefresh?: () => void; historyActive?: boolean; onHistory?: () => void; historyPage?: boolean;
+export function LabHeader({ game, connection, onRefresh, historyActive, onHistory, historyPage, rooms }: {
+  game?: 'tic' | '2048' | 'tetris' | 'pong' | 'chess' | 'minesweeper'; connection?: Connection; onRefresh?: () => void; historyActive?: boolean; onHistory?: () => void; historyPage?: boolean; rooms?: boolean;
 }) {
   const [localConnection, setLocalConnection] = useState<Connection>('checking');
   async function refresh() {
@@ -34,7 +34,8 @@ export function LabHeader({ game, connection, onRefresh, historyActive, onHistor
     <Link className="brand" href="/" aria-label="Gridmind Arena game library"><Logo/><span>Gridmind<span className="brand-period">.</span></span></Link>
     <span className="nav-divider"/>
     <nav aria-label="Main navigation" className="nav">
-      <Link className={!game ? 'nav-active' : ''} href="/"><LayoutGrid size={17}/> Game library</Link>
+      <Link className={!game && !historyPage && !rooms ? 'nav-active' : ''} href="/"><LayoutGrid size={17}/> Game library</Link>
+      {(!game || rooms) && <Link href="/rooms" className={rooms ? 'nav-active' : ''}><MessagesSquare size={17}/> Agent rooms</Link>}
       {game && <Link className={!historyActive ? 'nav-active' : ''} href={game === 'tic' ? '/games/tic-tac-toe' : game === 'tetris' ? '/games/tetris' : game === 'pong' ? '/games/pong' : game === 'chess' ? '/games/chess' : game === 'minesweeper' ? '/games/minesweeper' : '/games/2048'}>
         {game === 'tic' ? <Grid2X2 size={17}/> : game === 'tetris' ? <Blocks size={17}/> : game === 'pong' ? <CircleDot size={17}/> : game === 'chess' ? <Crown size={17}/> : game === 'minesweeper' ? <Bomb size={17}/> : <Hash size={17}/>} {game === 'tic' ? 'Tic-tac-toe' : game === 'tetris' ? 'Tetris' : game === 'pong' ? 'Pong' : game === 'chess' ? 'Chess' : game === 'minesweeper' ? 'Minesweeper' : '2048'}
       </Link>}
