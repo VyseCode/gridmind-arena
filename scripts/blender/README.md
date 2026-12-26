@@ -17,3 +17,9 @@ To render front, side and back previews, run `blender -b --python-exit-code 1 -P
 ## Earlier experiments
 
 The `characters.py` generator and the `lumi.glb` / `nori.glb` exports are earlier volumetric prototypes. The pose and reference PNGs in `public/office-models` are retained with the earlier exports for reference. The office uses the `*-detailed.glb` models.
+
+## Lumi idle sculpt
+
+`models/lumi-idle-sculpt.blend` and `public/office-models/lumi-idle-sculpt.glb` contain the standalone articulated interpretation of `lumi-idle.glb`. The original remains unchanged. The new model uses individual volumetric components, an embedded reference-painted atlas, and an inferred rear hairstyle and dress. The office uses `lumi-idle-sculpt.glb` for Lumi and `nori-detailed.glb` for Nori.
+
+To rebuild from the repository root with Blender 5, make NumPy, SciPy and Pillow available to Blender's Python and run `blender -b --python-exit-code 1 -P scripts/blender/sculpt_lumi.py`. Render the exported GLB with `blender -b --python-exit-code 1 -P scripts/blender/render_lumi_sculpt.py`. Front, side and back renders are in `previews/lumi-sculpt-*.png`.
