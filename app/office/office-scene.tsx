@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import { createOfficeScene } from '@/lib/office3d/scene';
-import { RotateCcw, RotateCw, ZoomIn, ZoomOut } from 'lucide-react';
+import { Focus, RotateCcw, RotateCw, ZoomIn, ZoomOut } from 'lucide-react';
 
 export function OfficeScene({jobs,onArrival}:{jobs:(string|null)[];onArrival:(employee:number,id:string)=>void}){
   const canvas=useRef<HTMLCanvasElement>(null);
@@ -29,11 +29,12 @@ export function OfficeScene({jobs,onArrival}:{jobs:(string|null)[];onArrival:(em
     <canvas ref={canvas} aria-label="3D office with Lumi and Nori walking and working at their desks"/>
     {error&&<p role="alert" className="office-webgl-error">{error}</p>}
     <div className="office-camera">
+      <button className="small-button" aria-label="Focus on employee desks" onClick={()=>{setView(2.6);scene.current?.focus();}}><Focus size={16}/></button>
       <button className="small-button" aria-label="Zoom out" onClick={()=>setView(v=>Math.max(.7,v-.1))}><ZoomOut size={16}/></button>
       <button className="small-button" aria-label="Rotate view left" onClick={()=>scene.current?.orbit(-Math.PI/6)}><RotateCcw size={16}/></button>
       <button className="small-button" aria-label="Rotate view right" onClick={()=>scene.current?.orbit(Math.PI/6)}><RotateCw size={16}/></button>
       <button className="small-button" aria-label="Reset view" onClick={()=>{setView(1);scene.current?.resetView();}}><RotateCcw size={16}/></button>
-      <button className="small-button" aria-label="Zoom in" onClick={()=>setView(v=>Math.min(1.6,v+.1))}><ZoomIn size={16}/></button>
+      <button className="small-button" aria-label="Zoom in" onClick={()=>setView(v=>Math.min(5,v+.3))}><ZoomIn size={16}/></button>
     </div>
   </div>;
 }
