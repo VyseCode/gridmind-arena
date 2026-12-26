@@ -3,12 +3,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { CheckCheck, ChevronDown, MessageCircle, Moon, Pause, Play, RefreshCw, RotateCcw, SlidersHorizontal, Smartphone, Sparkles, StepForward, X } from 'lucide-react';
 import { LabHeader } from '@/components/lab-header';
-import { advanceClock, formatClock, lightAt, sleepingAt } from '@/lib/rooms/clock';
 import { ThinkingToggle } from '@/components/thinking-toggle';
 import { names, topics, type Mood, type TextMessage } from '@/lib/rooms/chat';
 import './rooms.css';
 
-const initial = { topic: topics[0], models: ['',''], extended: false, pace: 1, cycle: true, cycleSeconds: 240 };
+const initial = { topic: topics[0], models: ['',''], extended: false, pace: 1 };
 const expressions = { laugh:'😂', surprise:'😮', smile:'✨', love:'💗', tease:'😼' };
 const storage = 'gridmind-neighbors-v1';
 type Phase = 'idle' | 'delivered' | 'reading' | 'reacting' | 'typing';
@@ -34,9 +33,6 @@ export default function Rooms() {
   useEffect(() => {
     if (thread.current) thread.current.scrollTop = thread.current.scrollHeight;
   },[messages,phase,owner]);
-  const [minute,setMinute] = useState(20*60);
-  const clockRef = useRef(20*60);
-  const asleep = sleepingAt(minute), daylight = lightAt(minute);
   const [ready,setReady] = useState(false);
   const turn = messages.length%2;
   const playing = run !== 'paused';
@@ -58,7 +54,7 @@ export default function Rooms() {
       try {
         const saved = JSON.parse(localStorage.getItem(storage) || 'null');
         if (saved && typeof saved.config?.topic === 'string' && saved.config.models?.length === 2 && Array.isArray(saved.messages)) {
-          setConfig({...initial,...saved.config}); setDraft({...initial,...saved.config}); setMinute(saved.minute ?? 20*60); clockRef.current = saved.minute ?? 20*60; setMessages(saved.messages); setReadCount(saved.readCount ?? 0);
+          setConfig(saved.config); setMessages(saved.messages); setReadCount(saved.readCount ?? 0);
         }
       } catch { setWarning('Browser history is unavailable.'); }
       setReady(true); void discover();
@@ -67,23 +63,12 @@ export default function Rooms() {
   },[]);
   useEffect(() => {
     if (!ready) return;
-    try { localStorage.setItem(storage,JSON.stringify({config,messages,readCount,minute})); }
+    try { localStorage.setItem(storage,JSON.stringify({config,messages,readCount})); }
     catch { return void setTimeout(() => setWarning('This conversation could not be saved in the browser.'),0); }
     if (feed.current) feed.current.scrollTop = feed.current.scrollHeight;
-  },[ready,config,messages,readCount,minute]);
+  },[ready,config,messages,readCount]);
   useEffect(() => {
-    if (!ready || !config.cycle) return;
-    let previous = performance.now();
-    const timer = setInterval(() => {
-      const now = performance.now();
-      clockRef.current = advanceClock(clockRef.current, now-previous, config.cycleSeconds);
-      previous = now;
-      setMinute(clockRef.current);
-    },250);
-    return () => clearInterval(timer);
-  },[ready,config.cycle,config.cycleSeconds]);
-  useEffect(() => {
-    if (!playing || !available || asleep) return;
+    if (!playing || !available) return;
     const control = new AbortController(), signal = control.signal;
     const model = config.models[turn];
     const delay = (ms:number) => wait(ms*config.pace,signal);
@@ -115,7 +100,7 @@ export default function Rooms() {
     }
     const timer = setTimeout(send,0);
     return () => {clearTimeout(timer); control.abort();};
-  },[playing,available,config,messages,turn,run,asleep]);
+  },[playing,available,config,messages,turn,run]);
   function pause() { setRun('paused'); setPhase('idle'); }
   function debug() { pause(); setDraft(config); dialog.current?.showModal(); }
   function start(mode:'play'|'step') { setError(''); setRun(mode); }
@@ -127,18 +112,14 @@ export default function Rooms() {
         <div><div className="eyebrow"><span className="eyebrow-line"/> AGENT ROOMS / AFTER HOURS</div><h1>Next door<span className="heading-dot">.</span></h1></div>
         <button className="small-button" onClick={debug}><SlidersHorizontal size={16}/> Debug</button>
       </div>
-      <div className="room-clock panel">
-        <span><Moon size={16}/> <b>{formatClock(minute)}</b> · {asleep ? 'Sleeping' : daylight > .8 ? 'Daytime' : 'Evening / dawn'}</span>
-        <small>{config.cycle ? 'Clock running' : 'Clock paused'}</small>
-      </div>
-      <section className="room-stage" aria-label="Neighboring bedrooms" style={{'--daylight': daylight} as React.CSSProperties} data-daylight={daylight > .5 ? 'day' : 'night'}>
+      <section className="room-stage" aria-label="Neighboring bedrooms">
         {names.map((name,i) => {
           const text = messages.findLast(m => m.from === i);
-          const active = playing && !asleep && turn===i;
+          const active = playing && turn===i;
           const reacting = active && phase==='reacting', typing = active && phase==='typing';
-          const status = asleep ? 'Sleeping' : !playing ? messages.length ? 'Paused' : 'Ready' : !active ? 'Waiting' : phase==='reading' ? 'Reading' : reacting ? 'Reacting' : typing ? 'Typing' : 'New text';
-          const pose = asleep ? 1 : !reacting ? 0 : mood==='surprise' ? 2 : mood==='smile' ? 0 : 1;
-          return <article key={name} className={'bedroom side'+i} data-phase={asleep ? 'sleeping' : active ? phase : 'idle'}>
+          const status = !playing ? messages.length ? 'Paused' : 'Ready' : !active ? 'Waiting' : phase==='reading' ? 'Reading' : reacting ? 'Reacting' : typing ? 'Typing' : 'New text';
+          const pose = !reacting ? 0 : mood==='surprise' ? 2 : mood==='smile' ? 0 : 1;
+          return <article key={name} className={'bedroom side'+i} data-phase={active ? phase : 'idle'}>
             <button className="room-name" aria-label={'Open '+name+'’s phone'} onClick={() => {
               setOwner(i); phone.current?.showModal();
               if (thread.current) thread.current.scrollTop = thread.current.scrollHeight;
@@ -149,7 +130,6 @@ export default function Rooms() {
             </div>
             <div className="room-character">
               <div className="room-sprite" style={{backgroundPosition: (pose*50)+'% '+(i*100)+'%'}} role="img" aria-label={name+' holding a phone, '+status}/>
-              {asleep && <span className="sleep-z" aria-label="Sleeping">z Z z</span>}
               {reacting && <span className="room-emote">{expressions[mood]}</span>}
               {active && phase==='delivered' && <span className="room-emote"><MessageCircle fill="#fff" color="#534274" size={36}/></span>}
             </div>
@@ -199,15 +179,6 @@ export default function Rooms() {
         {names.map((n,i) => <label key={n}>{n} · local model<select value={draft.models[i]} onChange={e => setDraft({...draft,models:draft.models.map((m,j) => i===j ? e.target.value : m)})}>{models.map(m => <option key={m}>{m}</option>)}</select></label>)}
         <button type="button" className="small-button" onClick={discover}><RefreshCw size={14}/> Refresh models</button>
         <label>Conversation pace<select value={draft.pace} onChange={e => setDraft({...draft,pace:Number(e.target.value)})}><option value="0.5">Quick</option><option value="1">Natural</option><option value="1.8">Relaxed</option></select></label>
-        <label>Day and night cycle<select value={draft.cycle ? 'on' : 'off'} onChange={e => setDraft({...draft,cycle:e.target.value==='on'})}>
-          <option value="on">Automatic</option><option value="off">Paused clock</option></select></label>
-        <label>Length of a full day<select value={draft.cycleSeconds} onChange={e => setDraft({...draft,cycleSeconds:Number(e.target.value)})}>
-          <option value={60}>1 minute</option><option value={240}>4 minutes</option><option value={600}>10 minutes</option></select></label>
-        <label>Room time<input type="time" value={formatClock(minute)} onChange={e => {
-          const [h,m] = e.target.value.split(':').map(Number);
-          if (Number.isFinite(h) && Number.isFinite(m)) {clockRef.current = h*60+m; setMinute(clockRef.current);}
-        }}/></label>
-        <p>Sleep runs from 22:00 to 07:00. Chat resumes at dawn if it was playing.</p>
         <ThinkingToggle enabled={draft.extended} onChange={extended => setDraft({...draft,extended})}/>
         <p>{nextTopic!==config.topic ? 'Changing the topic clears the current transcript.' : 'Chat stays paused until you press Start or Resume.'}</p>
         <button className="start-button" disabled={!nextTopic}>{nextTopic!==config.topic ? 'Apply and clear chat' : 'Apply settings'}</button>

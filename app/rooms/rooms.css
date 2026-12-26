@@ -77,12 +77,3 @@
 .outgoing small{text-align:right}
 @media(min-width:801px){.neighbors .workspace{max-width:clamp(870px,calc(200vh - 534px),1200px)}}
 @media(max-width:800px){.bubble-copy{font-size:clamp(11px,3.25cqw,16px)}}
-.room-clock{display:flex;align-items:center;justify-content:space-between;padding:9px 15px;margin-bottom:12px;font-size:13px;color:var(--muted)}
-.room-clock span{display:flex;align-items:center;gap:8px}.room-clock b{color:var(--text);font-variant-numeric:tabular-nums}
-.room-stage[data-daylight=day] .bedroom{filter:brightness(1.42) saturate(.78) sepia(.14);transition:filter 4s ease}
-.room-stage[data-daylight=night] .bedroom{filter:brightness(.88);transition:filter 4s ease}
-[data-phase=sleeping] .room-sprite{animation:sleep-breathe 3s ease-in-out infinite}
-.sleep-z{position:absolute;top:5%;right:-3%;color:#f5e8ff;font-size:7cqw;font-weight:700;letter-spacing:2px;animation:sleep-zzz 3s ease-in-out infinite;filter:drop-shadow(0 2px 3px #42355c)}
-@keyframes sleep-breathe{50%{translate:0 1%;scale:1 1.015}}
-@keyframes sleep-zzz{0%{opacity:.2;translate:0 6px}50%{opacity:1}100%{opacity:.2;translate:8px -12px}}
-@media(prefers-reduced-motion:reduce){.sleep-z,[data-phase=sleeping] .room-sprite{animation:none}.room-stage .bedroom{transition:none}}
