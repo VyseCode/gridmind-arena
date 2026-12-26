@@ -9,36 +9,18 @@ function mesh(geometry:THREE.BufferGeometry,color:number,x:number,y:number,z:num
 }
 const box=(w:number,h:number,d:number,c:number,x:number,y:number,z:number)=>mesh(new THREE.BoxGeometry(w,h,d),c,x,y,z);
 const ball=(r:number,c:number,x:number,y:number,z:number)=>mesh(new THREE.SphereGeometry(r,20,16),c,x,y,z);
-function character(i:number) {
-  const root=new THREE.Group(), body=new THREE.Group();root.add(body);
-  const hair=i?0x252744:0xe3d5fa, accent=colors[i], skin=0xffdccb;
-  body.add(mesh(new THREE.CylinderGeometry(.22,.43,.65,16),i?0x38304f:0xbca1ed,0,.66,0));
-  body.add(ball(.51,hair,0,1.35,-.09));
-  body.add(ball(.425,skin,0,1.34,.14));
-  const fringe=mesh(new THREE.SphereGeometry(.46,20,12,0,Math.PI*2,0,Math.PI/2),hair,0,1.44,.08);body.add(fringe);
-  for(const x of [-.17,.17]){
-    const eye=ball(.105,i?0x646889:0x9964d5,x,1.36,.49);eye.scale.set(.8,1,.4);body.add(eye);
-    body.add(ball(.025,0xffffff,x-.02,1.4,.53));
-    const cheek=ball(.065,0xf3a8ad,x*1.65,1.22,.43);cheek.scale.set(1,.4,.35);body.add(cheek);
-  }
-  for(const x of [-.4,.4]){
-    const strand=ball(.22,hair,x,1.05,-.18);strand.scale.set(.7,3,.9);body.add(strand);
-    const ear=mesh(new THREE.ConeGeometry(.15,.34,8),i?hair:accent,x*.75,1.79,-.04);
-    ear.rotation.z=-x*.5;body.add(ear);
-  }
-  const arms:THREE.Group[]=[],legs:THREE.Group[]=[];
-  for(const x of [-.29,.29]){
-    const arm=new THREE.Group();arm.position.set(x,.91,0);
-    arm.add(mesh(new THREE.CapsuleGeometry(.105,.27,4,10),i?0xeee4ef:accent,0,-.19,0));
-    arm.add(ball(.095,skin,0,-.4,0));body.add(arm);arms.push(arm);
-    const leg=new THREE.Group();leg.position.set(x*.56,.44,0);
-    leg.add(mesh(new THREE.CapsuleGeometry(.105,.24,4,10),0xf2e7f5,0,-.18,0));
-    leg.add(box(.2,.14,.32,i?0x343046:0x8e73bc,0,-.38,.06));body.add(leg);legs.push(leg);
-  }
-  const ribbon=mesh(new THREE.TorusGeometry(.13,.055,8,18),accent,0,1.72,.4);body.add(ribbon);
-  const bow=ball(.14,accent,0,.91,.22);bow.scale.set(1.5,.6,.55);body.add(bow);
-  const ring=mesh(new THREE.RingGeometry(.43,.49,32),accent,0,.025,0);ring.rotation.x=-Math.PI/2;root.add(ring);
-  return {root,body,arms,legs};
+// Camera-facing illustrated characters move through the same 3D world as the furniture.
+function character(i:number, textures:THREE.Texture[]) {
+  const root=new THREE.Group();
+  const material=new THREE.SpriteMaterial({map:textures[i*3],transparent:true,depthWrite:false,alphaTest:.08});
+  const sprite=new THREE.Sprite(material);
+  sprite.center.set(.5,0);
+  sprite.scale.set(2.65,2.65,1);
+  sprite.position.y=.025;
+  root.add(sprite);
+  const ring=mesh(new THREE.RingGeometry(.43,.49,32),colors[i],0,.025,0);
+  ring.rotation.x=-Math.PI/2;root.add(ring);
+  return {root,sprite,material,frame:0};
 }
 function furnish(scene:THREE.Scene) {
   const add=(o:THREE.Object3D)=>scene.add(o);
@@ -175,8 +157,13 @@ export function createOfficeScene(canvas:HTMLCanvasElement) {
   const fill=new THREE.PointLight(0x9b73ff,18,15);fill.position.set(-4,3,0);scene.add(fill);
   const cyan=new THREE.PointLight(0x70deff,14,12);cyan.position.set(4,3,0);scene.add(cyan);
   furnish(scene);batchFurniture(scene);
+  const loader=new THREE.TextureLoader();
+  const textures=Array.from({length:6},(_,i)=>{
+    const texture=loader.load('/office-characters/'+i+'.webp');
+    texture.colorSpace=THREE.SRGBColorSpace;return texture;
+  });
   const actors:Actor[]=[0,1].map(i=>{
-    const model=character(i);model.body.scale.setScalar(1.22);scene.add(model.root);
+    const model=character(i,textures);scene.add(model.root);
     return {model,pos:{x:i?3:-3,z:3},path:[],goal:'',wait:0,phase:0,arrived:null};
   });
   function resize(){
@@ -208,19 +195,20 @@ export function createOfficeScene(canvas:HTMLCanvasElement) {
         const p=a.path[0],dx=p.x-a.pos.x,dz=p.z-a.pos.z,dist=Math.hypot(dx,dz);
         if(dist<=budget){a.pos={...p};a.path.shift();budget-=dist;}
         else {a.pos.x+=dx/dist*budget;a.pos.z+=dz/dist*budget;budget=0;}
-        if(dist>.001){moving=true;a.model.root.rotation.y=Math.atan2(dx,dz);}
+        if(dist>.001)moving=true;
       }
       const seated=!!id && !a.path.length && Math.hypot(a.pos.x-desk.x,a.pos.z-desk.z)<.1;
-      if(!moving && goal.startsWith('play:')) a.model.root.rotation.y=i?-Math.PI/2:Math.PI/2;
-      if(seated){
-        a.model.root.rotation.y=Math.PI;
-        if(a.arrived!==id){a.arrived=id;onArrival(i,id!);}
-      }
+      if(seated && a.arrived!==id){a.arrived=id;onArrival(i,id!);}
       a.phase+=dt*(moving?(id?15:8):2);
       a.model.root.position.set(a.pos.x,0,a.pos.z);
-      a.model.body.position.y=seated?-.3:moving?Math.abs(Math.sin(a.phase))*.035:goal.startsWith('play:')?Math.abs(Math.sin(time*5))*.12:0;
-      a.model.legs.forEach((leg,j)=>{leg.rotation.x=seated?-1.05:moving?Math.sin(a.phase+j*Math.PI)*.65:0;});
-      a.model.arms.forEach((arm,j)=>{arm.rotation.x=seated?-1.05+Math.sin(time*15+j*3)*.18:moving?Math.sin(a.phase+j*Math.PI)*.55:goal.startsWith('play:')?Math.sin(time*5+j)*.65:0;});
+      const playful=!moving && goal.startsWith('play:');
+      const pose=seated?2:moving?((Math.floor(a.phase/Math.PI)%2===0)?1:0):playful?1:0;
+      if(pose!==a.model.frame){
+        a.model.frame=pose;a.model.material.map=textures[i*3+pose];a.model.material.needsUpdate=true;
+      }
+      const bob=seated?Math.sin(time*15)*.012:moving?Math.abs(Math.sin(a.phase))*.045:playful?Math.abs(Math.sin(time*5))*.12:Math.sin(time*2+i)*.012;
+      a.model.sprite.position.y=.025+Math.max(0,bob);
+      a.model.sprite.material.rotation=moving?Math.sin(a.phase)*.025:playful?Math.sin(time*5)*.05:0;
     });
     renderer.render(scene,camera);
   }
@@ -232,5 +220,5 @@ export function createOfficeScene(canvas:HTMLCanvasElement) {
     focus(){target.set(0,.5,-8);camera.zoom=2.6;camera.position.set(12,23,14);camera.lookAt(target);camera.updateProjectionMatrix();},
     resetView(){target.set(0,.5,0);angle=Math.atan2(11,16);camera.position.set(28,35,44);camera.lookAt(0,.5,0);camera.zoom=1;camera.updateProjectionMatrix();},dispose(){observer.disconnect();scene.traverse(obj=>{
     if(obj instanceof THREE.Mesh){obj.geometry.dispose();const mats=Array.isArray(obj.material)?obj.material:[obj.material];mats.forEach(m=>m.dispose());}
-  });renderer.dispose();}};
+  });actors.forEach(a=>a.model.material.dispose());textures.forEach(t=>t.dispose());renderer.dispose();}};
 }
