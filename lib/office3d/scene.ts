@@ -10,12 +10,17 @@ function mesh(geometry:THREE.BufferGeometry,color:number,x:number,y:number,z:num
 }
 const box=(w:number,h:number,d:number,c:number,x:number,y:number,z:number)=>mesh(new THREE.BoxGeometry(w,h,d),c,x,y,z);
 const ball=(r:number,c:number,x:number,y:number,z:number)=>mesh(new THREE.SphereGeometry(r,20,16),c,x,y,z);
-type PoseModel={group:THREE.Group; mixer:THREE.AnimationMixer};
+type RigModel={group:THREE.Group;mixer:THREE.AnimationMixer;actions:Map<string,THREE.AnimationAction>;active:string};
 function character(i:number) {
   const root=new THREE.Group();
   const ring=mesh(new THREE.RingGeometry(.43,.49,32),colors[i],0,.025,0);
   ring.rotation.x=-Math.PI/2;root.add(ring);
-  return {root,poses:new Map<string,PoseModel>(),loading:new Set<string>(),active:''};
+  return {root,rig:null as RigModel|null};
+}
+// Limit angular acceleration at corners and when turning toward a workstation.
+function turnToward(angle:number,target:number,maxStep:number) {
+  const delta=Math.atan2(Math.sin(target-angle),Math.cos(target-angle));
+  return angle+Math.max(-maxStep,Math.min(maxStep,delta));
 }
 function furnish(scene:THREE.Scene) {
   const add=(o:THREE.Object3D)=>scene.add(o);
@@ -137,7 +142,7 @@ function batchFurniture(scene:THREE.Scene){
     if(merged){const obj=new THREE.Mesh(merged,group.material);obj.castShadow=true;obj.receiveShadow=true;scene.add(obj);}
   }
 }
-type Actor={model:ReturnType<typeof character>;pos:Point;path:Point[];goal:string;wait:number;phase:number;arrived:string|null;heading:Point};
+type Actor={model:ReturnType<typeof character>;pos:Point;path:Point[];goal:string;phase:number;arrived:string|null;yaw:number;speed:number;seatBlend:number};
 export function createOfficeScene(canvas:HTMLCanvasElement) {
   const renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:false});
   renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.shadowMap.enabled=true;
@@ -155,24 +160,40 @@ export function createOfficeScene(canvas:HTMLCanvasElement) {
   const loader=new GLTFLoader();
   const actors:Actor[]=[0,1].map(i=>{
     const model=character(i);scene.add(model.root);
-    return {model,pos:{x:i?3:-3,z:3},path:[],goal:'',wait:0,phase:0,arrived:null,heading:{x:0,z:1}};
+    return {model,pos:{x:i?3:-3,z:3},path:[],goal:'',phase:0,arrived:null,yaw:0,speed:0,seatBlend:0};
   });
   const names=['lumi','nori'];
   let disposed=false;
-  function ensurePose(i:number,pose:string) {
-    const model=actors[i].model;
-    if(model.poses.has(pose)||model.loading.has(pose))return;
-    model.loading.add(pose);
-    loader.load('/office-models/'+names[i]+'-'+pose+'.glb',gltf=>{
-      if(disposed){gltf.scene.traverse(o=>{if(o instanceof THREE.Mesh)o.geometry.dispose();});return;}
-      const group=new THREE.Group();group.add(gltf.scene);group.visible=false;model.root.add(group);
-      const mixer=new THREE.AnimationMixer(gltf.scene);
-      if(gltf.animations[0])mixer.clipAction(gltf.animations[0]).play();
-      model.poses.set(pose,{group,mixer});
-    },undefined,()=>{model.loading.delete(pose);});
+  function disposeModel(object:THREE.Object3D) {
+    object.traverse(o=>{
+      if(o instanceof THREE.Mesh){
+        o.geometry.dispose();
+        const materials=Array.isArray(o.material)?o.material:[o.material];
+        materials.forEach(m=>{const mat=m as THREE.MeshStandardMaterial;mat.map?.dispose();mat.emissiveMap?.dispose();mat.dispose();});
+      }
+    });
   }
-  for(let i=0;i<2;i++)for(const pose of ['idle','walk'])ensurePose(i,pose);
-  const cameraRight=new THREE.Vector3(),cameraForward=new THREE.Vector3();
+  actors.forEach((actor,i)=>{
+    loader.load('/office-models/'+names[i]+'-rigged.glb',gltf=>{
+      if(disposed){disposeModel(gltf.scene);return;}
+      const group=new THREE.Group();group.add(gltf.scene);actor.model.root.add(group);
+      const mixer=new THREE.AnimationMixer(gltf.scene);
+      const actions=new Map(gltf.animations.map(clip=>[clip.name,mixer.clipAction(clip)]));
+      actor.model.rig={group,mixer,actions,active:''};
+    },undefined,error=>console.error('Could not load office character',names[i],error));
+  });
+  function animateRig(rig:RigModel,pose:string,dt:number,velocity:number) {
+    const next=rig.actions.get(pose);
+    if(next && rig.active!==pose){
+      const previous=rig.actions.get(rig.active);
+      previous?.fadeOut(.2);
+      next.reset().setEffectiveWeight(1).fadeIn(.2).play();
+      rig.active=pose;
+    }
+    if(next)next.timeScale=pose==='Walk'?Math.max(.5,Math.min(2.2,velocity/.85))
+      :pose==='Run'?Math.max(.6,Math.min(2.6,velocity/1.55)):1;
+    rig.mixer.update(dt);
+  }
   function resize(){
     const w=canvas.clientWidth,h=canvas.clientHeight;if(!w||!h)return;
     renderer.setSize(w,h,false);
@@ -196,41 +217,49 @@ export function createOfficeScene(canvas:HTMLCanvasElement) {
         speed=together?1.8:1.45;
       }
       if(goal!==a.goal){a.goal=goal;a.path=route(a.pos,destination);a.arrived=null;}
-      let moving=false;
-      let budget=speed*Math.min(dt,.05);
+      const step=Math.max(0,Math.min(dt,.05));
+      let remaining=0, previous=a.pos;
+      for(const p of a.path){remaining+=Math.hypot(p.x-previous.x,p.z-previous.z);previous=p;}
+      const nextPoint=a.path[0];
+      let desired=a.yaw;
+      if(nextPoint && Math.hypot(nextPoint.x-a.pos.x,nextPoint.z-a.pos.z)>.001){
+        desired=Math.atan2(nextPoint.x-a.pos.x,nextPoint.z-a.pos.z);
+      } else if(id && remaining<.01) desired=Math.PI;
+      else if(goal.startsWith('play:')){
+        const other=actors[1-i].pos;
+        desired=Math.atan2(other.x-a.pos.x,other.z-a.pos.z);
+      }
+      a.yaw=turnToward(a.yaw,desired,step*9);
+      const angleError=Math.abs(Math.atan2(Math.sin(desired-a.yaw),Math.cos(desired-a.yaw)));
+      const targetSpeed=a.path.length
+        ? Math.min(speed,Math.sqrt(2*5*Math.max(0,remaining))) * Math.max(0,Math.cos(angleError))*Math.max(0,Math.cos(angleError))
+        : 0;
+      const acceleration=targetSpeed>a.speed?5.5:8;
+      a.speed+=Math.max(-acceleration*step,Math.min(acceleration*step,targetSpeed-a.speed));
+      if(a.path.length===1 && remaining<.035){a.pos={...a.path[0]};a.path=[];}
+      let budget=a.speed*step,moving=false;
       while(a.path.length && budget>0){
         const p=a.path[0],dx=p.x-a.pos.x,dz=p.z-a.pos.z,dist=Math.hypot(dx,dz);
+        if(dist>.001)moving=true;
         if(dist<=budget){a.pos={...p};a.path.shift();budget-=dist;}
         else {a.pos.x+=dx/dist*budget;a.pos.z+=dz/dist*budget;budget=0;}
-        if(dist>.001){moving=true;a.heading={x:dx/dist,z:dz/dist};}
       }
-      const seated=!!id && !a.path.length && Math.hypot(a.pos.x-desk.x,a.pos.z-desk.z)<.1;
+      const atDesk=!!id && !a.path.length && Math.hypot(a.pos.x-desk.x,a.pos.z-desk.z)<.1;
+      const facingDesk=Math.abs(Math.atan2(Math.sin(a.yaw-Math.PI),Math.cos(a.yaw-Math.PI)))<.2;
+      const seated=atDesk && facingDesk;
       if(seated && a.arrived!==id){a.arrived=id;onArrival(i,id!);}
-      a.phase+=dt*(moving?(id?15:8):2);
-      a.model.root.position.set(a.pos.x,0,a.pos.z);
+      a.seatBlend+=Math.max(-step*3,Math.min(step*3,(seated?1:0)-a.seatBlend));
+      a.phase+=step*(a.speed>2.2?12:8);
       const playful=!moving && goal.startsWith('play:');
-      camera.updateMatrixWorld();camera.getWorldDirection(cameraForward);
-      cameraRight.setFromMatrixColumn(camera.matrixWorld,0);
-      const away=a.heading.x*cameraForward.x+a.heading.z*cameraForward.z>.18;
-      const screenRight=a.heading.x*cameraRight.x+a.heading.z*cameraRight.z>0;
-      const pose=seated ? (camera.position.z>a.pos.z?'type-back':'type-front')
-        : moving ? (id && away ? 'run-back' : 'walk')
-        : playful ? 'reference' : 'idle';
-      ensurePose(i,pose);
-      const model=a.model,selected=model.poses.get(pose);
-      if(selected)model.active=pose;
-      for(const [key,p] of model.poses){
-        p.group.visible=key===model.active;
-        p.mixer.timeScale=key==='walk' && id ? 2.2 : 1;
-        p.mixer.update(dt);
-        if(!p.group.visible)continue;
-        p.group.rotation.y=Math.atan2(-cameraForward.x,-cameraForward.z);
-        p.group.scale.x=moving && !screenRight ? -1 : 1;
-        p.mixer.timeScale=key==='walk' && id ? 2.2 : 1;
-        const bob=moving?Math.abs(Math.sin(a.phase))*.035:playful?Math.abs(Math.sin(time*5))*.10:0;
-        p.group.position.y=bob;
-        p.group.rotation.z=seated && key.startsWith('type-')?Math.sin(time*13)*.005:0;
+      const rig=a.model.rig;
+      if(rig){
+        const pose=seated?'Type':moving && a.speed>.15?(a.speed>2.2?'Run':'Walk'):playful?'Play':'Idle';
+        animateRig(rig,pose,step,a.speed);
+        rig.group.position.y=moving?Math.abs(Math.sin(a.phase))*.018*Math.min(1,a.speed):0;
       }
+      a.model.root.position.set(a.pos.x,0,a.pos.z-.55*a.seatBlend);
+      if(rig)rig.group.rotation.y=a.yaw;
+
     });
     renderer.render(scene,camera);
   }
@@ -243,16 +272,10 @@ export function createOfficeScene(canvas:HTMLCanvasElement) {
     resetView(){target.set(0,.5,0);angle=Math.atan2(11,16);camera.position.set(28,35,44);camera.lookAt(0,.5,0);camera.zoom=1;camera.updateProjectionMatrix();},dispose(){observer.disconnect();scene.traverse(obj=>{
     if(obj instanceof THREE.Mesh){obj.geometry.dispose();const mats=Array.isArray(obj.material)?obj.material:[obj.material];mats.forEach(m=>m.dispose());}
   });disposed=true;
-    actors.forEach(a=>a.model.poses.forEach(p=>{
-      p.mixer.stopAllAction();
-      p.group.traverse(o=>{
-        if(o instanceof THREE.Mesh){
-          o.geometry.dispose();
-          const materials=Array.isArray(o.material)?o.material:[o.material];
-          materials.forEach(m=>{const mat=m as THREE.MeshStandardMaterial;mat.map?.dispose();mat.emissiveMap?.dispose();mat.dispose();});
-        }
-      });
-    }));
+    actors.forEach(a=>{
+      const rig=a.model.rig;
+      if(rig){rig.mixer.stopAllAction();rig.mixer.uncacheRoot(rig.group.children[0]);rig.group.traverse(o=>{if(o instanceof THREE.Mesh){const mats=Array.isArray(o.material)?o.material:[o.material];mats.forEach(m=>{const mat=m as THREE.MeshStandardMaterial;mat.map?.dispose();mat.emissiveMap?.dispose();});}});}
+    });
     renderer.dispose();
   }};
 }
