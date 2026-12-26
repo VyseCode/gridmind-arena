@@ -1,0 +1,18 @@
+.office-workspace{max-width:1200px}.office-heading,.office-controls,.office-dialog-title{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.office-heading{margin:12px 0 20px}.office-scene{position:relative;aspect-ratio:1.5;background:#242038 url(/office.webp) center/cover;border:1px solid #554964;border-radius:22px;overflow:hidden;box-shadow:0 14px 40px #0005}
+.office-person{position:absolute;top:3%;width:46%;display:flex;flex-direction:column;align-items:center;gap:8px}.person0{left:2%;--accent-person:#ecc5ff}.person1{right:2%;--accent-person:#93e4ef}
+.office-badge{display:flex;align-items:center;gap:8px;background:#1b172cdb;border:1px solid #ffffff44;color:white;border-radius:25px;padding:7px 13px;font-size:clamp(12px,2vw,16px)}
+.office-badge i,.office-typing i{width:8px;height:8px;background:var(--accent-person);border-radius:50%}.office-badge small{color:var(--accent-person);font-size:11px}.office-badge i.working{animation:office-pulse 1s infinite}
+.office-task{background:#21172de8;border:1px solid var(--accent-person);border-radius:14px;color:#fff;font-size:clamp(10px,1.5vw,14px);padding:8px 12px;max-width:90%;display:flex;align-items:center;gap:8px}
+.office-typing{display:flex;gap:3px}.office-typing i{width:5px;height:5px;animation:office-pulse .8s infinite}.office-typing i:nth-child(2){animation-delay:.2s}.office-typing i:nth-child(3){animation-delay:.4s}
+.office-controls{margin:15px 0;padding:16px 20px}.office-controls small,.office-job small{display:block;color:var(--muted);font-size:12px;margin-top:4px}
+.office-controls .start-button{width:auto}.office-controls .start-button svg{margin:0}
+.office-columns{display:grid;grid-template-columns:1.5fr 1fr;gap:16px;align-items:start}.office-queue{padding:20px}
+.office-queue textarea,.office-queue select{background:#111824;color:var(--text);border:1px solid var(--border);border-radius:9px;padding:10px;font:inherit}
+.office-queue textarea{width:100%;min-height:80px;resize:vertical;margin-top:16px}.office-queue form>div{display:flex;justify-content:space-between;margin:8px 0 16px}
+.office-job{display:flex;gap:10px;align-items:center;padding:12px 0;border-top:1px solid var(--border)}.office-job>div{flex:1}.office-job strong{font-size:14px}.office-job>span{color:var(--purple)}
+.office-presets{display:grid;gap:8px;margin-top:15px}.office-presets button{display:flex;align-items:center;justify-content:space-between;gap:8px;text-align:left;background:#202638;border:1px solid var(--border);border-radius:9px;padding:10px;font-size:13px;color:var(--text)}
+.office-dialog-title{margin-bottom:15px}.office-result pre{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.6;font:inherit;color:var(--text)}
+.office-spin{animation:office-spin 1s linear infinite}@keyframes office-spin{to{rotate:360deg}}@keyframes office-pulse{50%{opacity:.4;transform:translateY(-2px)}}
+@media(max-width:700px){.office-columns{grid-template-columns:1fr}.office-controls{padding:12px}.office-controls small{font-size:11px}.office-badge{padding:4px 8px;gap:4px}.office-task{padding:4px 6px}}
+@media(prefers-reduced-motion:reduce){.office-app *{animation:none!important}}

@@ -100,3 +100,7 @@ The test deletes only the sessions and events it creates. Build first with `npm 
 Open [Next door](/rooms) and press **Start chat** or **Step**. Lumi and Nori take turns texting from separate rooms. Each speaker receives up to 16 recent messages and chooses a reaction and reply through local Ollama. Select a name to see that phone’s perspective.
 
 **Debug** pauses the chat. Choose a preset or custom topic, set a model per room, change pacing, or enable extended thinking. Applying a new topic clears the current transcript. The current thread and settings persist in this browser independently of the game database. Reloading leaves the conversation paused. Model errors pause the exchange for retry.
+
+## Office
+
+Open [The office](/office) to watch Lumi and Nori complete writing assignments using local Ollama models. Start a shift to process the sample queue, or add your own tasks and assign each to an employee. Completed assignments can be opened from the queue. Office settings select each model and optional extended thinking. The queue and results are saved in browser storage. Tasks produce text and do not perform external actions.
